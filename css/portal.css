@@ -109,12 +109,20 @@ body.is-portal #global-search { display: none; }
   width: min(600px, 92vw);
   text-align: center;
 }
+/* 顶部双语标题：英文主标题大气清爽，中文副标题小巧柔和拉开层次 */
 .portal-title {
-  font-size: 22px;
+  font-size: 34px;
   font-weight: 600;
-  letter-spacing: 3px;
+  letter-spacing: 0.02em;
   color: #1e293b;
-  margin-bottom: 30px;
+  margin-bottom: 8px;
+}
+.portal-subtitle {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: #64748b;
+  margin-bottom: 28px;
 }
 
 /* ---------- 大号胶囊搜索框：半透明冰晶胶囊，与泡泡呼应 ---------- */
@@ -440,9 +448,10 @@ body.is-portal #global-search { display: none; }
 .pb-title {
   position: relative;
   z-index: 2;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
   color: #1e293b;
+  white-space: nowrap; /* 英文主标题不换行，保证泡泡内不溢出 */
   text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
 }
 .pb-sub {
@@ -450,6 +459,7 @@ body.is-portal #global-search { display: none; }
   z-index: 2;
   font-size: 11px;
   color: #64748b;
+  white-space: nowrap; /* 中文副标题同样不换行 */
   text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
 }
 
@@ -491,9 +501,10 @@ body.is-portal #global-search { display: none; }
     height: 112px;
     margin-top: 0; /* 移动端取消错位，保证整齐换行 */
   }
-  .pb-title { font-size: 15px; }
+  .pb-title { font-size: 16px; }
   .pb-sub { font-size: 10px; }
-  .portal-title { font-size: 19px; margin-bottom: 24px; }
+  .portal-title { font-size: 27px; margin-bottom: 6px; }
+  .portal-subtitle { font-size: 12px; margin-bottom: 22px; }
   .portal-translate-card { padding: 10px 14px 12px; }
   .ptc-row { flex-wrap: wrap; }
   .portal-user { top: 12px; right: 14px; padding: 6px 14px; font-size: 13px; }

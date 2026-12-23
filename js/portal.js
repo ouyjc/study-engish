@@ -8,9 +8,9 @@
 
   /* 气泡入口配置：id 对应 App.pages 注册表中的页面 id */
   var PORTAL_BUBBLES = [
-    { id: 'review', title: '复习', subtitle: '遗忘曲线', theme: 'mint', showDueBadge: true },
-    { id: 'study', title: '背单词', subtitle: '5档口语词库', theme: 'sky' },
-    { id: 'progress', title: '进度对比', subtitle: '打卡与备份', theme: 'lavender' }
+    { id: 'review', title: 'Review', subtitle: '复习 · 遗忘曲线', theme: 'mint', showDueBadge: true },
+    { id: 'study', title: 'Study', subtitle: '背单词 · 6档词库', theme: 'sky' },
+    { id: 'progress', title: 'Progress', subtitle: '进度 · 打卡对比', theme: 'lavender' }
   ];
 
   function esc(s) {
@@ -223,7 +223,8 @@
       '<div class="portal-wrap">' +
         '<button type="button" class="portal-user" id="portal-user"></button>' +
         '<div class="portal-center">' +
-          '<div class="portal-title">每天进步一点点</div>' +
+          '<div class="portal-title">Better Every Day</div>' +
+          '<div class="portal-subtitle">每天进步一点点</div>' +
           '<div class="portal-search" id="portal-search">' +
             '<input type="text" class="portal-search-input" id="portal-search-input" ' +
               'placeholder="搜索英文或中文释义..." autocomplete="off">' +

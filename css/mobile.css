@@ -52,7 +52,11 @@ textarea,
   max-width: 600px;
 }
 .portal-title {
-  font-size: 19px;
+  font-size: 27px;
+  margin-bottom: 6px;
+}
+.portal-subtitle {
+  font-size: 12px;
   margin-bottom: 22px;
 }
 
@@ -85,7 +89,7 @@ textarea,
   height: 108px;
   margin-top: 0; /* 取消错位，保证整齐换行；角标 overflow:visible 不受影响 */
 }
-.pb-title { font-size: 15px; }
+.pb-title { font-size: 16px; }
 .pb-sub { font-size: 10px; }
 .pb-badge {
   min-width: 20px;
