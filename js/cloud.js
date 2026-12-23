@@ -7,16 +7,22 @@
 (function () {
   window.App = window.App || {};
 
-  var BASE = 'https://nokkmzgtbzdeanysfptt.supabase.co/rest/v1';
-  var KEY = 'sb_publishable_7LjOjRPFg-u3JOg8gvyBAQ_xg3Wf5qo';
+  var BASE = 'https://nokkmzgtbzdeanysfptt.supabase.co/rest/v1'.trim()
+    .replace(/\/+$/, '')
+    .replace(/\/rest\/v1$/, '');
+  var KEY = 'sb_publishable_7LjOjRPFg-u3JOg8gvyBAQ_xg3Wf5qo'.trim();
 
-  /* 统一请求头：apikey + Bearer + JSON */
+  /* 统一请求头：默认只发 apikey + JSON；
+     仅旧版 legacy anon JWT（以 'eyJ' 开头）才附加 Authorization: Bearer。
+     新版 sb_publishable_ 密钥放进 Authorization 会导致 Supabase 返回 401。 */
   function headers(extra) {
     var h = {
       'apikey': KEY,
-      'Authorization': 'Bearer ' + KEY,
       'Content-Type': 'application/json'
     };
+    if (KEY.indexOf('eyJ') === 0) {
+      h['Authorization'] = 'Bearer ' + KEY;
+    }
     if (extra) {
       for (var k in extra) {
         if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k];
@@ -27,7 +33,7 @@
 
   /* 通用请求：返回解析后的 JSON；网络异常或非 2xx 返回 null */
   function request(path, opts) {
-    return fetch(BASE + path, opts || {})
+    return fetch(BASE + '/rest/v1' + path, opts || {})
       .then(function (res) {
         if (!res.ok) {
           return res.text().then(function (body) {
