@@ -1,0 +1,61 @@
+/* ===== desktop.css：仅 min-width:769px 生效，电脑端右侧导航 + 宽屏布局 ===== */
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main-content {
+  flex: 1;
+  padding: 36px 44px;
+  min-width: 0;
+}
+
+/* 右侧悬浮毛玻璃导航栏（清爽通透） */
+.side-nav {
+  width: 224px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
+  box-shadow: 0 10px 34px rgba(100, 116, 139, 0.12),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 24px 14px;
+  position: sticky;
+  top: 0;
+  margin: 16px 16px 16px 0;
+  height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-self: flex-start;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-item {
+  text-align: left;
+  padding: 11px 14px;
+}
+
+/* 首页三张进度卡片并排 */
+.cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+/* 复习页：视觉重心垂直居中（内容超高时自然滚动，不截断） */
+.rv-page {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px 20px;
+}

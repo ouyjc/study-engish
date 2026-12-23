@@ -1,0 +1,4 @@
+raw_dicts/
+*.csv
+*.db
+.DS_Store

@@ -1,0 +1,1043 @@
+/* ===== base.css：通用配色变量、字体、重置与通用组件 ===== */
+
+:root {
+  --c-bg: #f6f8fc;
+  --c-surface: #ffffff;
+  --c-primary: #3b6ef5;
+  --c-primary-soft: #e3ebff;
+  --c-success: #1fa97a;
+  --c-success-soft: #e0f5ec;
+  --c-text: #1e293b;
+  --c-muted: #64748b;
+  --c-border: #e3e8f0;
+  --radius: 14px;
+  --shadow: 0 2px 10px rgba(30, 41, 59, 0.06);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--c-bg);
+  color: var(--c-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font-family: inherit; cursor: pointer; }
+
+/* ---- 页面标题 ---- */
+.page-title { font-size: 22px; font-weight: 700; margin-bottom: 20px; }
+
+/* ---- 卡片 ---- */
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+.card.is-logged {
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 3px var(--c-primary-soft), var(--shadow);
+}
+
+/* 当前登录小标签（挂在卡片标题旁） */
+.tag-current {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--c-primary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  vertical-align: middle;
+}
+
+/* 当前登录卡片上的“去背单词”按钮 */
+.card-study-btn { margin-top: 12px; width: 100%; }
+
+.card-name { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.card-counts { font-size: 14px; color: var(--c-muted); margin-bottom: 12px; }
+.card-counts strong { color: var(--c-text); }
+
+/* ---- 进度条（宽度用 pct-N 类名控制，禁止内联样式） ---- */
+.progress-track {
+  height: 10px;
+  background: var(--c-primary-soft);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--c-primary);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.pct-0 { width: 0%; }   .pct-5 { width: 5%; }   .pct-10 { width: 10%; }
+.pct-15 { width: 15%; } .pct-20 { width: 20%; } .pct-25 { width: 25%; }
+.pct-30 { width: 30%; } .pct-35 { width: 35%; } .pct-40 { width: 40%; }
+.pct-45 { width: 45%; } .pct-50 { width: 50%; } .pct-55 { width: 55%; }
+.pct-60 { width: 60%; } .pct-65 { width: 65%; } .pct-70 { width: 70%; }
+.pct-75 { width: 75%; } .pct-80 { width: 80%; } .pct-85 { width: 85%; }
+.pct-90 { width: 90%; } .pct-95 { width: 95%; } .pct-100 { width: 100%; }
+
+/* ---- 状态徽章 ---- */
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-right: 8px;
+}
+.badge-ok { background: var(--c-success-soft); color: var(--c-success); }
+.badge-off { background: var(--c-border); color: var(--c-muted); }
+
+/* ---- 按钮 ---- */
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-size: 14px;
+  transition: opacity 0.15s;
+}
+.btn:active { opacity: 0.75; }
+.btn-primary { background: var(--c-primary); color: #fff; }
+.btn-ghost { background: var(--c-primary-soft); color: var(--c-primary); }
+
+/* ---- 口令输入弹层（点击触发，类名切换显隐） ---- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.overlay.is-open { display: flex; }
+
+.modal {
+  background: var(--c-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+  width: 300px;
+  max-width: calc(100vw - 40px);
+}
+.modal-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; }
+.modal-input {
+  width: 100%;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  letter-spacing: 4px;
+  margin-bottom: 14px;
+}
+.modal-input:focus { outline: 2px solid var(--c-primary); }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.modal-error { color: #d64545; font-size: 13px; margin-bottom: 10px; display: none; }
+.modal-error.is-shown { display: block; }
+
+/* ---- 导航（布局在 desktop/mobile 中定义，此处为通用外观） ---- */
+.nav-user {
+  font-size: 13px;
+  color: var(--c-muted);
+  padding: 4px 8px;
+}
+.nav-user.is-logged { color: var(--c-primary); font-weight: 600; }
+
+/* 侧边栏退出登录按钮（紧跟 #nav-user 之后） */
+.nav-logout {
+  font-size: 12px;
+  padding: 6px 10px;
+  margin: 0 8px;
+  align-self: flex-start;
+}
+.nav-item {
+  border: none;
+  background: none;
+  color: var(--c-muted);
+  font-size: 15px;
+  border-radius: 10px;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-item.is-active {
+  background: var(--c-primary-soft);
+  color: var(--c-primary);
+  font-weight: 600;
+}
+
+/* ---- 全局短提示 toast ---- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%) translateY(8px);
+  background: rgba(31, 39, 51, 0.92);
+  color: #fff;
+  font-size: 13px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  z-index: 200;
+  pointer-events: none;
+}
+.toast.is-shown { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---- 占位页 ---- */
+.placeholder-card { text-align: center; padding: 48px 20px; }
+.placeholder-card p { color: var(--c-muted); margin: 10px 0 18px; }
+
+/* ============ 背单词子页面（study.js） ============ */
+
+/* 词书切换标签 */
+.book-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.book-tab {
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-muted);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 14px;
+}
+.book-tab.is-active {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 快捷勾选按钮行 */
+.word-tools { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+
+/* 单词勾选列表 */
+.word-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.word-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.word-item.is-learned { background: var(--c-success-soft); }
+.word-check { flex: none; cursor: pointer; }
+.word-item-name { font-weight: 600; }
+.word-item-name,
+.word-item-meaning {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.15s ease;
+}
+.word-item-name:hover,
+.word-item-meaning:hover { background: rgba(0, 0, 0, 0.06); }
+.word-item-meaning {
+  color: var(--c-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.word-item-learned {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--c-success);
+  font-weight: 600;
+}
+
+/* 每轮词数选择 */
+.round-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.round-label { font-size: 14px; color: var(--c-muted); }
+.round-opt {
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 14px;
+  color: var(--c-text);
+}
+.round-opt.is-active {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+}
+.study-start { width: 100%; padding: 12px; font-size: 16px; }
+
+/* 答题页头部：进度 + 阶段标签 */
+.quiz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+.quiz-progress { font-size: 14px; color: var(--c-muted); font-weight: 600; }
+.stage-tag {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.stage-0 { background: var(--c-primary-soft); color: var(--c-primary); }
+.stage-1 { background: #fdeeda; color: #c07a1a; }
+.stage-2 { background: var(--c-success-soft); color: var(--c-success); }
+
+/* 答题卡片 */
+.quiz-card { text-align: center; padding: 32px 20px; }
+.quiz-word-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.quiz-word { font-size: 40px; font-weight: 700; letter-spacing: 1px; }
+.quiz-phonetic { color: var(--c-muted); font-size: 16px; margin-top: 8px; }
+.quiz-hint { color: var(--c-muted); font-size: 13px; margin-top: 14px; }
+.quiz-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.quiz-actions .btn { min-width: 110px; padding: 11px 18px; font-size: 15px; }
+.quiz-next { margin-top: 16px; }
+
+/* 发音按钮 */
+.btn-speak { flex: none; }
+.btn-speak-small { padding: 4px 10px; font-size: 13px; }
+
+/* 答案展示区 */
+.answer-box {
+  margin-top: 18px;
+  border-top: 1px dashed var(--c-border);
+  padding-top: 16px;
+  text-align: left;
+}
+.answer-meaning { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.answer-sentence-row { display: flex; align-items: center; gap: 8px; }
+.answer-sentence { font-size: 15px; }
+.answer-sentence-cn { color: var(--c-muted); font-size: 13px; margin-top: 4px; }
+
+/* related 同根词小标签 */
+.related-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.related-label { font-size: 12px; color: var(--c-muted); }
+.related-tag {
+  border: 1px solid var(--c-primary-soft);
+  background: var(--c-primary-soft);
+  color: var(--c-primary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+/* 关联词悬浮小卡片（点标签弹出，点空白或 × 关闭） */
+.related-pop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 150;
+}
+.related-pop.is-open { display: flex; }
+.related-pop-card {
+  position: relative;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 24px;
+  width: 280px;
+  max-width: calc(100vw - 40px);
+  text-align: center;
+}
+.related-pop-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  border: none;
+  background: none;
+  color: var(--c-muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px;
+}
+.related-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.related-pop-word { font-size: 24px; font-weight: 700; }
+.related-pop-phonetic { color: var(--c-muted); font-size: 14px; margin-top: 6px; }
+.related-pop-meaning { font-size: 15px; margin-top: 8px; }
+
+/* 阶段 1 四选一 */
+.option-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+.option-btn {
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s;
+}
+.option-btn.is-correct {
+  background: var(--c-success-soft);
+  border-color: var(--c-success);
+  color: var(--c-success);
+  font-weight: 600;
+}
+.option-btn.is-wrong {
+  background: #fbe3e3;
+  border-color: #d64545;
+  color: #d64545;
+}
+.option-btn.is-disabled { pointer-events: none; opacity: 0.85; }
+
+/* 结算页 */
+.summary-card { text-align: center; padding: 32px 20px; }
+.summary-title { font-size: 20px; margin-bottom: 18px; }
+.summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 32px;
+  margin-bottom: 20px;
+}
+.summary-num { font-size: 32px; font-weight: 700; color: var(--c-primary); width: 100%; }
+.summary-label { font-size: 13px; color: var(--c-muted); width: 100%; margin-bottom: 10px; }
+.summary-sub { font-size: 15px; margin: 14px 0 10px; text-align: left; }
+.summary-perfect { color: var(--c-success); margin-top: 10px; }
+.missed-list { text-align: left; }
+.missed-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--c-border);
+  padding: 8px 2px;
+}
+.missed-word { font-weight: 600; }
+.missed-meaning { color: var(--c-muted); font-size: 13px; }
+/* ===== 选词配置页（study-setup.js）新增样式 ===== */
+.setup-progress-card { margin-bottom: 14px; }
+.setup-progress-title { margin: 0 0 8px; font-size: 15px; }
+.setup-progress-bar {
+  width: 100%;
+  height: 10px;
+  border: none;
+  border-radius: 5px;
+  display: block;
+  margin-bottom: 8px;
+}
+.setup-progress-bar::-webkit-progress-bar {
+  background: var(--c-border, #e2e2e2);
+  border-radius: 5px;
+}
+.setup-progress-bar::-webkit-progress-value {
+  background: var(--c-primary, #4a7dff);
+  border-radius: 5px;
+}
+.setup-progress-bar::-moz-progress-bar {
+  background: var(--c-primary, #4a7dff);
+  border-radius: 5px;
+}
+.setup-progress-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+.setup-stat { font-size: 13px; color: var(--c-muted, #777); font-weight: 600; }
+
+.setup-drawer-toggle { width: 100%; margin: 12px 0 8px; }
+.setup-drawer { padding: 12px; }
+.setup-filter-group { display: flex; gap: 8px; margin-bottom: 10px; }
+.setup-filter-btn {
+  border: 1px solid var(--c-border, #ccc);
+  background: transparent;
+  border-radius: 6px;
+  padding: 5px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.setup-filter-btn.is-active {
+  background: var(--c-primary, #4a7dff);
+  border-color: var(--c-primary, #4a7dff);
+  color: #fff;
+}
+.setup-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--c-border, #ccc);
+  border-radius: 6px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.setup-list-wrap .word-list { margin-bottom: 10px; }
+.setup-empty { color: var(--c-muted, #777); font-size: 13px; padding: 8px 0; }
+.setup-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.setup-pager-info { font-size: 13px; color: var(--c-muted, #777); }
+
+/* ===== 答案展开区：反义词标签与小卡片内继续展开（新增） ===== */
+/* 反义词区块：淡橙/红色系，与蓝灰色的同根词标签区分 */
+.ant-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ant-label { font-size: 12px; color: var(--c-muted); }
+.ant-tag {
+  border: 1px solid #fbe3d6;
+  background: #fdeee4;
+  color: #c05a2a;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ant-tag:hover { background: #fbe3d6; }
+
+/* 悬浮小卡片内的标签行：与释义拉开间距 */
+.related-pop-tags { justify-content: center; margin-top: 10px; }
+
+/* ===== 全局搜索框（js/search.js，新增） ===== */
+.global-search {
+  position: relative;
+  z-index: 50;
+  padding: 10px 16px 0;
+  /* .shell 是 flex 容器，默认 stretch 会把搜索栏拉满全高，
+     导致 top:100% 的下拉框被顶到视口外；按内容高度收缩即可 */
+  align-self: flex-start;
+}
+.gs-input {
+  width: 100%;
+  max-width: 420px;
+  padding: 8px 12px;
+  border: 1px solid #d8dde6;
+  border-radius: 8px;
+  font-size: 14px;
+  background: #fff;
+  box-sizing: border-box;
+}
+.gs-input:focus { outline: none; border-color: #6b9bff; }
+.gs-dropdown {
+  position: absolute;
+  left: 16px;
+  top: 100%;
+  margin-top: 4px;
+  width: calc(100% - 32px);
+  max-width: 420px;
+  max-height: 320px;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #e2e6ee;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  z-index: 60;
+}
+.gs-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.gs-item:hover { background: #f2f6ff; }
+.gs-word { font-weight: 600; }
+.gs-phonetic { color: #888; font-size: 12px; }
+.gs-meaning {
+  flex: 1;
+  color: #555;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-book {
+  font-size: 11px;
+  color: #999;
+  border: 1px solid #e5e5e5;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* ===== 单词详情小弹窗（js/search.js，新增） ===== */
+.wm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.wm-overlay[hidden] { display: none; }
+.wm-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 18px 20px;
+  width: min(92vw, 380px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+.wm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.wm-word { font-size: 22px; font-weight: 700; }
+.wm-close {
+  border: none;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  color: #888;
+  padding: 2px 6px;
+}
+.wm-close:hover { color: #333; }
+.wm-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.wm-phonetic { color: #777; font-size: 13px; }
+.wm-speak {
+  border: 1px solid #cfe0ff;
+  background: #eef4ff;
+  color: #2b6cd9;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.wm-speak:hover { background: #dbe8ff; }
+.wm-meaning { margin-top: 10px; font-size: 15px; }
+.wm-sentence {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #f6f8fb;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.wm-sentence-cn { display: block; color: #888; margin-top: 4px; }
+.wm-missing { margin-top: 10px; color: #c05a2a; font-size: 13px; }
+.wm-tags {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.wm-tag {
+  border: 1px solid #dbe6ff;
+  background: #f0f5ff;
+  color: #2b6cd9;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wm-tag:hover { background: #dbe6ff; }
+.wm-tag.ant { border-color: #fbe3d6; background: #fdeee4; color: #c05a2a; }
+.wm-tag.ant:hover { background: #fbe3d6; }
+.wm-speak-sentence { margin-top: 6px; }
+
+/* 例句逐词点击查义 */
+.sentence-word {
+  cursor: pointer;
+  border-bottom: 1px dashed #a8bfe6;
+}
+.sentence-word:hover {
+  background: #e3edff;
+  border-bottom-color: #2b6cd9;
+  border-bottom-style: solid;
+}
+
+/* ===== 复习页（js/review.js）样式 ===== */
+.nav-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e04f4f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+/* 复习页：收敛到 720px 阅读宽度并水平居中，与闪卡共用同一中轴线 */
+.rv-page {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.rv-page > h2 { text-align: center; }
+.rv-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+}
+.rv-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 96px;
+  padding: 10px 14px;
+  background: #f6f8fb;
+  border-radius: 10px;
+}
+.rv-stat-n { font-size: 22px; font-weight: 700; color: #2b6cd9; }
+.rv-stat-l { font-size: 12px; color: #777; margin-top: 2px; }
+.rv-filter { font-size: 13px; color: #555; }
+.rv-filter select {
+  margin-left: 4px;
+  padding: 4px 8px;
+  border: 1px solid #d5deec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* 未来 7 天复习预告柱状图：高度用档位类，严禁内联样式 */
+.rv-chart-box { margin: 10px 0 18px; }
+.rv-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f6f8fb;
+  border-radius: 10px;
+}
+.rv-chart-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.rv-chart-n { font-size: 11px; color: #555; }
+.rv-chart-d { font-size: 11px; color: #888; }
+.srs-bar {
+  width: 100%;
+  max-width: 42px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, #5b8def, #2b6cd9);
+}
+.srs-bar-0 { height: 3px; background: #d5deec; }
+.srs-bar-1 { height: 12px; }
+.srs-bar-2 { height: 24px; }
+.srs-bar-3 { height: 36px; }
+.srs-bar-4 { height: 48px; }
+.srs-bar-5 { height: 60px; }
+.srs-bar-6 { height: 72px; }
+.srs-bar-7 { height: 84px; }
+.srs-bar-8 { height: 96px; }
+.srs-bar-9 { height: 108px; }
+.srs-bar-10 { height: 120px; }
+
+/* 闪卡 */
+.rv-progress { font-size: 12px; color: #888; margin-bottom: 6px; }
+.rv-card {
+  border: 1px solid #e3e9f2;
+  border-radius: 14px;
+  background: #fff;
+  padding: 22px 20px;
+  box-shadow: 0 2px 10px rgba(30, 50, 90, 0.06);
+}
+/* 闪卡正面：flex 垂直居中，视线落在屏幕正中 */
+.rv-front {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 24px 12px;
+}
+.rv-word { font-size: 40px; font-weight: 700; letter-spacing: 0.5px; }
+.rv-phonetic { color: #777; margin-top: 4px; }
+.rv-book-tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #f0f5ff;
+  color: #2b6cd9;
+  font-size: 12px;
+}
+.rv-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.rv-back {
+  margin-top: 18px;
+  border-top: 1px dashed #d5deec;
+  padding-top: 14px;
+  text-align: left;
+}
+.rv-meaning { font-size: 17px; line-height: 1.6; }
+.rv-sentence {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #f6f8fb;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.rv-sentence-cn { display: block; color: #888; margin-top: 4px; font-size: 13px; }
+.rv-speak-sentence { margin-top: 6px; }
+.rv-tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rv-tags-label { font-size: 12px; color: #888; }
+.rv-tag {
+  border: 1px solid #dbe6ff;
+  background: #f0f5ff;
+  color: #2b6cd9;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rv-tag:hover { background: #dbe6ff; }
+
+/* 4 档评分按钮：flex 居中对齐 */
+.rv-rates {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.rv-rate {
+  flex: 1 1 0;
+  max-width: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  border-radius: 10px;
+  border: 1px solid #d5deec;
+  background: #fff;
+  cursor: pointer;
+}
+.rv-rate-label { font-size: 15px; font-weight: 700; }
+.rv-rate-hint { font-size: 11px; color: #888; }
+.rv-rate-again { border-color: #f3c1c1; }
+.rv-rate-again .rv-rate-label { color: #c0392b; }
+.rv-rate-hard { border-color: #f5d9ae; }
+.rv-rate-hard .rv-rate-label { color: #b07a1e; }
+.rv-rate-good { border-color: #bcd8f5; }
+.rv-rate-good .rv-rate-label { color: #2b6cd9; }
+.rv-rate-easy { border-color: #bfe3c3; }
+.rv-rate-easy .rv-rate-label { color: #2e8b4f; }
+.rv-rate:hover { background: #f6f8fb; }
+.rv-keys { margin-top: 8px; text-align: center; font-size: 11px; color: #aaa; }
+
+/* 完成 / 未登录面板 */
+.rv-done {
+  margin-top: 16px;
+  padding: 26px 20px;
+  border: 1px solid #e3e9f2;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+.rv-done-title { font-size: 20px; font-weight: 700; }
+.rv-done-sub { color: #777; margin: 8px 0 14px; }
+
+/* 复习页口语模式切换按钮组 */
+.rv-mode {
+  display: flex;
+  gap: 6px;
+}
+.rv-mode-btn {
+  border: 1px solid #d5deec;
+  background: #fff;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #555;
+  cursor: pointer;
+}
+.rv-mode-btn:hover { background: #f0f4fb; }
+.rv-mode-btn.active {
+  background: #2b6cd9;
+  border-color: #2b6cd9;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 口语模式闪卡：正面中文释义放大、引导提示语、背面高亮英文 */
+.rv-front-meaning { font-size: 20px; font-weight: 700; }
+.rv-hint { margin-top: 10px; color: #888; font-size: 13px; }
+.rv-word-hl { color: #2b6cd9; }
+
+/* ===== 首页数据管理区（导出备份 / 导入恢复 / 清空当前账号） ===== */
+.data-manage {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.data-manage-btn { font-size: 13px; }
+
+/* 清空按钮：温和警示色（暖橙），与主色按钮区分 */
+.btn-danger-soft {
+  border: 1px solid #e8c9a0;
+  background: #fdf5ea;
+  color: #b06a1e;
+}
+.btn-danger-soft:hover { background: #faedd8; }
+
+/* 禁用态：置灰且不可点击（防误触） */
+.btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn[disabled]:hover { background: inherit; }
+
+/* ===== 进度看板：今日统计行与打卡按钮（满 20 词才可打卡） ===== */
+.card-today {
+  font-size: 13px;
+  color: var(--c-muted);
+  margin-bottom: 12px;
+}
+.card-today strong { color: var(--c-primary); }
+/* 未满 20 词时的“还差 N 词可打卡”小提示 */
+.card-today-hint {
+  font-size: 12px;
+  color: #c05a2a;
+  font-weight: 600;
+}
+/* 满 20 词后的打卡按钮：绿色高亮可点击 */
+.btn-checkin {
+  background: var(--c-success);
+  color: #fff;
+  font-weight: 600;
+}
+.btn-checkin:hover { opacity: 0.9; }
+
+/* 导入用的隐藏文件选择框（避免 element.style 内联样式） */
+.hidden-file-input { display: none; }
+
+/* ===== 复习页手机端：紧凑内边距，避免一屏装不下评分按钮 ===== */
+@media (max-width: 768px) {
+  .rv-front {
+    min-height: 0;
+    padding: 12px 8px;
+  }
+  .rv-card { padding: 14px 12px; }
+  .rv-word { font-size: 32px; }
+}
+
+/* ===== 单词详情弹窗：加入复习 / 已在复习中按钮 ===== */
+.wm-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.wm-srs-btn {
+  border: 1px solid var(--c-primary);
+  background: #fff;
+  color: var(--c-primary);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.wm-srs-btn:hover { background: var(--c-primary); color: #fff; }
+/* 已在复习中：绿色轻量完成态，不可再点 */
+.wm-srs-btn[data-state="done"] {
+  border-color: var(--c-success);
+  background: #f0faf3;
+  color: var(--c-success);
+  cursor: default;
+}
+.wm-srs-btn[data-state="done"]:hover { background: #f0faf3; color: var(--c-success); }
+
+/* ===== 复习页：词书筛选标签行（默认常规复习不含核心，核心高频独立标签） ===== */
+.rv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.rv-filter-tab {
+  border: 1px solid #d8dee9;
+  background: #fff;
+  color: #555;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.rv-filter-tab:hover { border-color: var(--c-primary); color: var(--c-primary); }
+.rv-filter-tab.active {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+}
+/* 筛选标签内的待复习词数角标 */
+.rv-filter-n {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #eef1f6;
+  color: #666;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.rv-filter-tab.active .rv-filter-n {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}

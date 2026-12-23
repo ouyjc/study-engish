@@ -1,0 +1,703 @@
+/* ===== portal.css：真实透明虹彩肥皂泡门户首页 =====
+   .shell.is-portal 由 js/app.js 在切换到主页时动态添加：隐藏导航栏、全屏居中。
+   约定：全部样式走类名，JS 中不使用 element.style；新增 PORTAL_BUBBLES 气泡
+   由 :nth-child(4n+k) 循环自动获得尺寸/错位/动画/虹彩色调，无需改这里。 */
+
+/* ---------- 门户模式下的外壳布局：冷雾渐变底 + 三团弥散光斑 ---------- */
+.shell.is-portal {
+  position: relative;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #eef4ff 0%, #f4f7fb 48%, #f1effb 100%);
+  overflow: hidden;
+}
+/* 弥散光斑 1：浅天蓝（左上） */
+.shell.is-portal::before {
+  content: "";
+  position: absolute;
+  top: -18vh;
+  left: -12vw;
+  width: 56vw;
+  height: 56vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.32) 0%, rgba(147, 197, 253, 0) 68%);
+  filter: blur(60px);
+  pointer-events: none;
+  z-index: 0;
+}
+/* 弥散光斑 2：薄荷青（右下） */
+.shell.is-portal::after {
+  content: "";
+  position: absolute;
+  bottom: -22vh;
+  right: -14vw;
+  width: 52vw;
+  height: 52vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(153, 246, 228, 0.28) 0%, rgba(153, 246, 228, 0) 68%);
+  filter: blur(64px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.shell.is-portal .side-nav { display: none; }
+.shell.is-portal #global-search { display: none; } /* 隐藏 search.js 的全局搜索条，避免重复 */
+/* body.is-portal 由 js/app.js 同步增删：双保险隐藏旧左上角搜索框（只隐藏 #global-search，
+   不影响 App.wordModal 的 #word-modal-overlay 弹窗） */
+body.is-portal #global-search { display: none; }
+.shell.is-portal .main-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 页面容器 ---------- */
+.portal-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 弥散光斑 3：淡粉紫（中上偏右，第三团光） */
+.portal-wrap::before {
+  content: "";
+  position: absolute;
+  top: 6vh;
+  right: 8vw;
+  width: 40vw;
+  height: 40vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(216, 180, 254, 0.24) 0%, rgba(216, 180, 254, 0) 70%);
+  filter: blur(70px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ---------- 右上角「当前用户」毛玻璃小胶囊 ---------- */
+.portal-user {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 40;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 14px;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 4px 18px rgba(100, 116, 139, 0.14);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.portal-user:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(100, 116, 139, 0.2);
+}
+
+/* ---------- 中央区域 ---------- */
+.portal-center {
+  position: relative;
+  z-index: 1;
+  width: min(600px, 92vw);
+  text-align: center;
+}
+.portal-title {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: #1e293b;
+  margin-bottom: 30px;
+}
+
+/* ---------- 大号胶囊搜索框：半透明冰晶胶囊，与泡泡呼应 ---------- */
+.portal-search { position: relative; z-index: 30; }
+.portal-search-input {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  padding: 16px 28px;
+  font-size: 16px;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(100, 130, 180, 0.14),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95),
+              inset 0 0 14px rgba(255, 255, 255, 0.35);
+  outline: none;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.portal-search-input:focus {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 36px rgba(96, 165, 250, 0.22),
+              0 0 0 4px rgba(147, 197, 253, 0.18),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95),
+              inset 0 0 14px rgba(255, 255, 255, 0.4);
+}
+.portal-search-input::placeholder { color: #94a3b8; }
+
+/* ---------- 搜索下拉候选（悬浮毛玻璃圆角卡片，层级高于气泡） ---------- */
+.portal-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  z-index: 60; /* 高于气泡群，避免被遮挡 */
+  max-height: 320px;
+  overflow-y: auto;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 20px;
+  box-shadow: 0 16px 44px rgba(100, 116, 139, 0.18);
+  padding: 6px 0;
+}
+.portal-dd-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 20px;
+  cursor: pointer;
+}
+.portal-dd-item:hover { background: rgba(224, 236, 255, 0.55); }
+.portal-dd-word { font-weight: 600; color: #1e293b; }
+.portal-dd-phonetic { font-size: 12px; color: #94a3b8; }
+.portal-dd-meaning { font-size: 13px; color: #64748b; }
+
+/* 下拉底部「翻译整句」提示项：清爽淡蓝底，与单词候选区分 */
+.portal-dd-translate {
+  margin: 4px 10px 2px;
+  padding: 9px 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  font-size: 13px;
+  color: #3b82f6;
+  background: rgba(219, 234, 254, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.portal-dd-translate:hover { background: rgba(191, 219, 254, 0.65); }
+
+/* ---------- 毛玻璃整句翻译卡片：轻盈亮色，层级高于气泡、低于 wordModal 弹窗 ---------- */
+.portal-translate-card {
+  position: relative;
+  z-index: 20; /* 高于气泡群(z-index:1)，不遮挡 wordModal 详情弹窗 */
+  margin: 14px auto 0;
+  max-width: 560px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 20px;
+  box-shadow: 0 14px 36px rgba(100, 130, 180, 0.16),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 12px 18px 14px;
+  animation: ptc-in 0.25s ease;
+}
+@keyframes ptc-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ptc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.ptc-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 1px;
+}
+.ptc-close {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+.ptc-close:hover { color: #475569; background: rgba(226, 232, 240, 0.6); }
+.ptc-body {
+  font-size: 15px;
+  color: #334155;
+  line-height: 1.7;
+}
+.ptc-error { color: #b45309; font-size: 14px; }
+.ptc-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 0;
+}
+.ptc-row + .ptc-row { border-top: 1px dashed rgba(148, 163, 184, 0.25); }
+.ptc-label {
+  flex: none;
+  font-size: 12px;
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.ptc-text { flex: 1; min-width: 0; word-break: break-word; }
+.ptc-speak {
+  flex: none;
+  border: none;
+  background: rgba(219, 234, 254, 0.6);
+  color: #3b82f6;
+  font-size: 12px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.ptc-speak:hover { background: rgba(191, 219, 254, 0.85); }
+
+/* 加载中转圈 */
+.ptc-loading {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid rgba(59, 130, 246, 0.25);
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: ptc-spin 0.8s linear infinite;
+}
+@keyframes ptc-spin { to { transform: rotate(360deg); } }
+
+/* ---------- 浮动气泡群：flex-wrap 居中错落，自动兼容任意数量新气泡 ---------- */
+.portal-bubbles {
+  margin-top: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 28px 36px;
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 真实透明肥皂泡本体（不是不透明白底按钮！） ---------- */
+.portal-bubble {
+  position: relative;
+  cursor: pointer;
+  border: none;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  overflow: visible; /* 不截断右上角待复习角标 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* 球体通透感：中心近乎透明、边缘极淡白，绝不用实心白底 */
+  background: radial-gradient(circle at 38% 32%,
+              rgba(255, 255, 255, 0.12) 0%,
+              rgba(255, 255, 255, 0.22) 55%,
+              rgba(255, 255, 255, 0.48) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.75); /* 极细半透明白边 */
+  /* 多层内阴影模拟肥皂泡虹彩边缘 */
+  box-shadow: 0 16px 32px rgba(100, 130, 180, 0.12),          /* 外：彩色微光弥散 */
+              inset 10px 10px 22px rgba(255, 255, 255, 0.85), /* 内1：左上亮边 */
+              inset -10px -12px 24px rgba(125, 211, 252, 0.32), /* 内2：右下主题色折射 */
+              inset 0 0 18px rgba(216, 180, 254, 0.22);        /* 内3：肥皂膜紫粉光晕 */
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.35s ease;
+  animation: portal-bubble-float 6s ease-in-out infinite;
+}
+
+/* 球面高光伪元素：左上角月牙主高光 */
+.portal-bubble::before {
+  content: "";
+  position: absolute;
+  top: 13%;
+  left: 17%;
+  width: 34%;
+  height: 19%;
+  border-radius: 50%;
+  transform: rotate(-34deg);
+  background: linear-gradient(180deg,
+              rgba(255, 255, 255, 0.95) 0%,
+              rgba(255, 255, 255, 0) 100%);
+  filter: blur(1px);
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.35s ease;
+}
+/* 球面高光伪元素：右下角次级反光点 */
+.portal-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 15%;
+  right: 18%;
+  width: 14%;
+  height: 10%;
+  border-radius: 50%;
+  transform: rotate(-30deg);
+  background: radial-gradient(circle,
+              rgba(255, 255, 255, 0.7) 0%,
+              rgba(255, 255, 255, 0) 100%);
+  filter: blur(1.5px);
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.35s ease;
+}
+
+/* ---------- 4n 循环错落：任意新增气泡自动获得尺寸/错位/时长/虹彩色调 ---------- */
+.portal-bubble:nth-child(4n+1) {
+  width: 142px;
+  height: 142px;
+  margin-top: 0;
+  animation-duration: 5.2s;
+  animation-delay: 0s;
+  box-shadow: 0 16px 32px rgba(100, 130, 180, 0.12),
+              inset 10px 10px 22px rgba(255, 255, 255, 0.85),
+              inset -10px -12px 24px rgba(125, 211, 252, 0.32), /* 天蓝折射 */
+              inset 0 0 18px rgba(216, 180, 254, 0.22);
+}
+.portal-bubble:nth-child(4n+2) {
+  width: 128px;
+  height: 128px;
+  margin-top: 22px;
+  animation-duration: 6.4s;
+  animation-delay: 0.9s;
+  box-shadow: 0 16px 32px rgba(100, 130, 180, 0.12),
+              inset 10px 10px 22px rgba(255, 255, 255, 0.85),
+              inset -10px -12px 24px rgba(94, 234, 212, 0.30),  /* 薄荷青折射 */
+              inset 0 0 18px rgba(165, 243, 252, 0.22);
+}
+.portal-bubble:nth-child(4n+3) {
+  width: 136px;
+  height: 136px;
+  margin-top: -10px;
+  animation-duration: 5.8s;
+  animation-delay: 1.7s;
+  box-shadow: 0 16px 32px rgba(100, 130, 180, 0.12),
+              inset 10px 10px 22px rgba(255, 255, 255, 0.85),
+              inset -10px -12px 24px rgba(196, 181, 253, 0.32), /* 淡薰衣草紫折射 */
+              inset 0 0 18px rgba(240, 171, 252, 0.20);
+}
+.portal-bubble:nth-child(4n+4) {
+  width: 122px;
+  height: 122px;
+  margin-top: 16px;
+  animation-duration: 6.8s;
+  animation-delay: 2.5s;
+  box-shadow: 0 16px 32px rgba(100, 130, 180, 0.12),
+              inset 10px 10px 22px rgba(255, 255, 255, 0.85),
+              inset -10px -12px 24px rgba(253, 230, 138, 0.28), /* 微粉金折射 */
+              inset 0 0 18px rgba(251, 207, 232, 0.22);
+}
+
+/* 悬浮动画：上下轻飘 + 极轻微有机呼吸形变，像真水泡在空气里晃动 */
+@keyframes portal-bubble-float {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-10px) scale(1.02, 0.985); }
+}
+
+/* 悬停：弹性曲线轻弹放大，增强高光与外光晕 */
+.portal-bubble:hover {
+  animation-play-state: paused;
+  transform: scale(1.09);
+  box-shadow: 0 22px 44px rgba(100, 130, 180, 0.2),
+              inset 10px 10px 26px rgba(255, 255, 255, 0.95),
+              inset -10px -12px 26px rgba(125, 211, 252, 0.4),
+              inset 0 0 22px rgba(216, 180, 254, 0.3);
+}
+.portal-bubble:hover::before { opacity: 1; filter: blur(1px) brightness(1.15); }
+.portal-bubble:hover::after { opacity: 1; }
+
+/* 点击：轻微回弹压缩 */
+.portal-bubble:active {
+  transform: scale(0.96);
+  transition-duration: 0.12s;
+}
+
+/* 气泡内文字：透明背景上保持清晰（相对定位压过高光伪元素） */
+.pb-title {
+  position: relative;
+  z-index: 2;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1e293b;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
+}
+.pb-sub {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  color: #64748b;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
+}
+
+/* 今日待复习数字角标（overflow: visible 保证不被截断） */
+.pb-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 3;
+  min-width: 22px;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f87171;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(248, 113, 113, 0.4);
+}
+
+/* ---------- 减弱动效 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .portal-bubble { animation: none; }
+  .portal-bubble:hover { transform: none; }
+  .portal-search-input,
+  .portal-user { transition: none; }
+}
+
+/* ---------- 移动端适配：缩小气泡、取消错位，整齐不溢出 ---------- */
+@media (max-width: 768px) {
+  .portal-bubbles { gap: 18px 22px; margin-top: 40px; }
+  .portal-bubble,
+  .portal-bubble:nth-child(4n+1),
+  .portal-bubble:nth-child(4n+2),
+  .portal-bubble:nth-child(4n+3),
+  .portal-bubble:nth-child(4n+4) {
+    width: 112px;
+    height: 112px;
+    margin-top: 0; /* 移动端取消错位，保证整齐换行 */
+  }
+  .pb-title { font-size: 15px; }
+  .pb-sub { font-size: 10px; }
+  .portal-title { font-size: 19px; margin-bottom: 24px; }
+  .portal-translate-card { padding: 10px 14px 12px; }
+  .ptc-row { flex-wrap: wrap; }
+  .portal-user { top: 12px; right: 14px; padding: 6px 14px; font-size: 13px; }
+  .shell.is-portal::before,
+  .shell.is-portal::after,
+  .portal-wrap::before { filter: blur(44px); }
+}
+/* ---------- 毛玻璃「账号登录 / 注册」小弹窗（js/auth-modal.js） ---------- */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200; /* 高于单词弹窗与导航，保证悬浮在最上层 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(226, 232, 240, 0.35);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  animation: authFadeIn 0.18s ease;
+}
+@keyframes authFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.auth-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  padding: 24px 22px 20px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 24px 60px rgba(100, 130, 180, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  animation: authPop 0.22s ease;
+}
+@keyframes authPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* 顶部标题栏行：左侧标题 + 右侧 × 关闭按钮，避免遮挡内容 */
+.auth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.auth-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #334155;
+  letter-spacing: 1px;
+}
+
+/* 右上角关闭按钮（位于标题栏行内，不再绝对定位） */
+.auth-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 20px;
+  line-height: 30px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.auth-close:hover { background: rgba(148, 163, 184, 0.18); color: #475569; }
+
+/* 已登录：当前账号状态视图 */
+.auth-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.auth-status-line {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(167, 243, 208, 0.35);
+  border: 1px solid rgba(110, 231, 183, 0.45);
+  font-size: 13px;
+  color: #047857;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-status-name { font-weight: 700; }
+.auth-switch-btn {
+  padding: 10px 0;
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #2563eb;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.auth-switch-btn:hover { background: rgba(255, 255, 255, 0.95); }
+.auth-logout-btn {
+  padding: 10px 0;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.6);
+  color: #059669;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.auth-logout-btn:hover { background: rgba(255, 255, 255, 0.95); }
+
+/* 表单顶部「← 返回」小链接（已登录展开表单时显示） */
+.auth-back {
+  align-self: flex-start;
+  margin-bottom: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.auth-back:hover { color: #2563eb; }
+
+/* 登录 / 注册标签切换 */
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(226, 232, 240, 0.5);
+}
+.auth-tab {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.auth-tab.is-active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #2563eb;
+  box-shadow: 0 2px 8px rgba(100, 130, 180, 0.18);
+}
+
+/* 表单：输入框 / 提示 / 错误 / 提交按钮 */
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.auth-input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  color: #1e293b;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.auth-input::placeholder { color: #94a3b8; }
+.auth-input:focus {
+  border-color: rgba(96, 165, 250, 0.8);
+  box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.35);
+}
+.auth-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+.auth-error {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ef4444;
+}
+.auth-submit {
+  margin-top: 4px;
+  padding: 11px 0;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #60a5fa, #818cf8);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(96, 165, 250, 0.35);
+  transition: transform 0.12s, box-shadow 0.15s, filter 0.15s;
+}
+.auth-submit:hover { filter: brightness(1.06); }
+.auth-submit:active { transform: scale(0.97); }
+
+/* 移动端：弹窗不溢出，内边距收紧 */
+@media (max-width: 768px) {
+  .auth-overlay { padding: 12px; }
+  .auth-dialog { max-width: none; padding: 20px 16px 16px; }
+}

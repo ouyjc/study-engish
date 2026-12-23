@@ -1,0 +1,278 @@
+/* ===== mobile.css：仅 max-width:768px 生效，手机端专属样式（桌面端零影响） =====
+   覆盖范围：防溢出 / 触控体验 / 泡泡主页 / 底部毛玻璃导航 / 弹窗 / 背单词·复习·进度页。
+   本文件在 portal.css 之后加载，同优先级选择器可安全覆盖 portal.css 的移动端规则。 */
+
+/* ---------- 1. 全局防溢出与触控体验 ---------- */
+html,
+body,
+.shell {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+/* 所有输入框 ≥16px，避免 iOS 点击输入时自动放大页面 */
+input,
+select,
+textarea,
+.gs-input,
+.modal-input,
+.auth-input,
+.portal-search-input,
+.rv-filter select {
+  font-size: 16px;
+}
+
+/* 按钮与可点击项保留舒适触控高度 */
+.btn,
+.book-tab,
+.option-btn,
+.rv-rate,
+.rv-mode-btn,
+.rv-tag,
+.auth-submit,
+.auth-switch-btn,
+.auth-logout-btn,
+.auth-tab,
+.data-manage-btn,
+.card-study-btn,
+.study-start {
+  min-height: 42px;
+}
+
+/* ---------- 2. 泡泡主页（.shell.is-portal） ---------- */
+/* 顶部安全间距：避免右上角用户胶囊与标题 / 搜索框重叠 */
+.shell.is-portal .main-content {
+  padding: 72px 0 32px;
+}
+
+/* 居中搜索区：左右各留 16px 边距，占满可用宽度 */
+.portal-center {
+  width: calc(100% - 32px);
+  max-width: 600px;
+}
+.portal-title {
+  font-size: 19px;
+  margin-bottom: 22px;
+}
+
+/* 搜索下拉与整句翻译卡片限高可滚动，长句不顶飞下方内容 */
+.portal-dropdown {
+  max-height: 55vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.portal-translate-card {
+  max-height: 55vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 14px 12px;
+}
+.ptc-row { flex-wrap: wrap; }
+
+/* 泡泡群：收紧间距、取消桌面错位，3~6 个气泡整齐排布不重叠 */
+.portal-bubbles {
+  margin-top: 30px;
+  gap: 18px 20px;
+  max-width: 100%;
+}
+.portal-bubble,
+.portal-bubble:nth-child(4n+1),
+.portal-bubble:nth-child(4n+2),
+.portal-bubble:nth-child(4n+3),
+.portal-bubble:nth-child(4n+4) {
+  width: 108px;
+  height: 108px;
+  margin-top: 0; /* 取消错位，保证整齐换行；角标 overflow:visible 不受影响 */
+}
+.pb-title { font-size: 15px; }
+.pb-sub { font-size: 10px; }
+.pb-badge {
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  font-size: 11px;
+}
+
+/* ---------- 3. 子页面底部毛玻璃导航栏 + 全局搜索框 ---------- */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* 非主页状态给底部导航栏留足空间（紧凑栏高约 76px） */
+.main-content {
+  flex: 1;
+  padding: 18px 16px calc(76px + env(safe-area-inset-bottom, 0px));
+  min-width: 0;
+}
+
+.side-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 -6px 24px rgba(100, 116, 139, 0.1);
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+/* 底部栏只保留 4 个导航项：隐藏用户信息栏与退出登录按钮，避免误触 */
+.side-nav .nav-user,
+.side-nav .nav-logout {
+  display: none;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: row;
+}
+
+/* 导航项横向均匀排列，高度紧凑清爽，文字不换行不挤出屏幕 */
+.nav-item {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  padding: 9px 2px 11px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 子页面全局搜索框自适应手机宽度，不与标题撞车 */
+.global-search {
+  padding: 10px 16px 0;
+}
+.gs-input {
+  max-width: none;
+  width: 100%;
+}
+
+/* toast 抬高，避开底部固定导航栏 */
+.toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- 4. 弹窗适配（单词详情弹窗 + 登录/注册弹窗） ---------- */
+.modal {
+  width: calc(100vw - 24px);
+  max-width: 420px;
+  max-height: 85vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 18px;
+}
+
+.auth-dialog {
+  width: calc(100vw - 24px);
+  max-width: 420px;
+  max-height: 85vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 16px 16px;
+}
+.auth-overlay { padding: 12px; }
+/* 关闭按钮 × 加大触控区，始终清晰可点 */
+.auth-close {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  font-size: 22px;
+}
+
+/* ---------- 5. 核心功能页窄屏优化 ---------- */
+
+/* 背单词 / 选词页：词书标签整齐换行不撑宽页面 */
+.book-tabs {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.book-tab {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+/* 四选一选项按钮全宽堆叠，间距舒适 */
+.option-list {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.option-btn {
+  width: 100%;
+  padding: 12px 14px;
+  font-size: 15px;
+}
+
+/* 复习页：顶部切换与筛选不溢出 */
+.rv-overview { gap: 8px; }
+.rv-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+.rv-filter select {
+  max-width: 160px;
+  min-height: 36px;
+}
+.rv-mode { flex-wrap: wrap; }
+.rv-mode-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* 闪卡收紧留白：一屏内同时看到闪卡与评分按钮 */
+.rv-card { padding: 14px 12px; }
+.rv-front {
+  min-height: 0;
+  padding: 14px 8px;
+}
+.rv-word { font-size: 32px; }
+
+/* 评分按钮：紧凑 4 列网格，不换行错位 */
+.rv-rates {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+.rv-rate {
+  max-width: none;
+  padding: 8px 2px;
+}
+.rv-rate-label { font-size: 14px; }
+.rv-rate-hint { font-size: 10px; }
+/* 键盘提示在手机端无意义，隐藏省空间 */
+.rv-keys { display: none; }
+
+/* 进度对比页：用户卡片单列 100% 宽度 */
+.cards-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+/* 今日统计行（打卡徽章 + 打卡/退出按钮）整齐折行 */
+.card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* 底部导出/导入/清空按钮折行不挤压 */
+.data-manage {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.data-manage-btn {
+  flex: 1 1 auto;
+  font-size: 13px;
+}
+
+/* ---------- 预留：未来 App 风格 UI 的独立定制空间 ---------- */
