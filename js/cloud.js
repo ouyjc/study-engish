@@ -7,28 +7,33 @@
 (function () {
   window.App = window.App || {};
 
-  var BASE = 'https://nokkmzgtbzdeanysfptt.supabase.co/rest/v1'.trim()
-    .replace(/\/+$/, '')
-    .replace(/\/rest\/v1$/, '');
-  var KEY = 'sb_publishable_7LjOjRPFg-u3JOg8gvyBAQ_xg3Wf5qo'.trim();
+  var BASE = 'https://nokkmzgtbzdeanysfptt.supabase.co'.trim()
+    .replace(/\/+$/, '');
+  var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5va2ttemd0YnpkZWFueXNmcHR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDMzNDEsImV4cCI6MjExMzYxOTM0MX0.Orl3AgAwjeIJawl-57GiBRVvQqIQjXmHHTkkKYHOmXM'.trim();
 
-  /* 统一请求头：默认只发 apikey + JSON；
-     仅旧版 legacy anon JWT（以 'eyJ' 开头）才附加 Authorization: Bearer。
-     新版 sb_publishable_ 密钥放进 Authorization 会导致 Supabase 返回 401。 */
+  /* 统一请求头：所有请求都必须显式携带 apikey + Authorization + Accept；
+     写请求（POST / PATCH）额外携带 Content-Type: application/json。 */
   function headers(extra) {
     var h = {
-      'apikey': KEY,
-      'Content-Type': 'application/json'
+      'apikey': SUPABASE_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_KEY,
+      'Accept': 'application/json'
     };
-    if (KEY.indexOf('eyJ') === 0) {
-      h['Authorization'] = 'Bearer ' + KEY;
-    }
     if (extra) {
       for (var k in extra) {
         if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k];
       }
     }
     return h;
+  }
+
+  /* 合并两个 headers 对象（后者优先） */
+  function mergeHeaders(a, b) {
+    var out = {};
+    var k;
+    for (k in a) { if (Object.prototype.hasOwnProperty.call(a, k)) out[k] = a[k]; }
+    for (k in b) { if (Object.prototype.hasOwnProperty.call(b, k)) out[k] = b[k]; }
+    return out;
   }
 
   /* 通用请求：返回解析后的 JSON；网络异常或非 2xx 返回 null */
@@ -50,7 +55,10 @@
 
     /* 拉取所有已注册用户的进度摘要（不含密码），供进度对比页展示 */
     fetchAllUsersSummary: function () {
-      return request('/app_users?select=id,name,data,updated_at')
+      return request('/app_users?select=id,name,data,updated_at', {
+        method: 'GET',
+        headers: headers()
+      })
         .then(function (rows) {
           return (rows && Array.isArray(rows)) ? rows : [];
         })
@@ -61,7 +69,10 @@
     loginByPassword: function (password) {
       var p = String(password == null ? '' : password);
       return request('/app_users?password=eq.' + encodeURIComponent(p) +
-          '&select=id,name,password,data,updated_at&limit=1')
+          '&select=id,name,password,data,updated_at&limit=1', {
+        method: 'GET',
+        headers: headers()
+      })
         .then(function (rows) {
           if (rows && Array.isArray(rows) && rows.length && rows[0] && rows[0].id) {
             return { ok: true, user: rows[0] };
@@ -77,7 +88,13 @@
     registerUser: function (id, name, password, initialData) {
       return request('/app_users', {
         method: 'POST',
-        headers: headers({ 'Prefer': 'return=representation' }),
+        headers: mergeHeaders({
+          'apikey': SUPABASE_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_KEY,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        }),
         body: JSON.stringify({
           id: id,
           name: name,
@@ -105,7 +122,13 @@
     pushUserData: function (userId, userData) {
       return request('/app_users?id=eq.' + encodeURIComponent(userId), {
         method: 'PATCH',
-        headers: headers({ 'Prefer': 'return=minimal' }),
+        headers: mergeHeaders({
+          'apikey': SUPABASE_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_KEY,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        }),
         body: JSON.stringify({
           data: userData,
           updated_at: new Date().toISOString()
