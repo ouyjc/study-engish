@@ -166,4 +166,12 @@
   } else {
     pickDefault();
   }
+
+  /* 页面初始化时后台静默拉取一次云端：拉到新数据则自动刷新
+     侧边栏用户名、复习角标和当前页面，失败不报错不打断。 */
+  if (App.cloud && App.storage && App.storage.syncFromCloud) {
+    App.storage.syncFromCloud().then(function (changed) {
+      if (changed) App.pages.refreshAll();
+    });
+  }
 })();

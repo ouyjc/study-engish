@@ -1,5 +1,5 @@
 /* ===== auth-modal.js：毛玻璃「账号登录 / 注册」小弹窗 =====
-   依赖：js/storage.js（registerUser / loginByPassword / logout / getLogin）、
+   依赖：js/storage.js（registerUserAsync / loginByPasswordAsync / logout / getLogin）、
          js/app.js（App.pages.refreshAll 或 refreshLogin）。
    用法：App.authModal.open('login' | 'register')，默认 'login'。
    约定：不使用 ES6 import/export，不使用 element.style 内联样式（样式见 css/portal.css）。
@@ -75,8 +75,14 @@
         e.preventDefault();
         var input = document.getElementById('auth-login-pwd');
         var pwd = input ? input.value : '';
-        App.storage.loginByPassword(pwd).then(function (res) {
-          if (!res.ok) { showError('auth-login-error', res.error || '登录失败'); return; }
+        var btn = loginForm.querySelector('.auth-submit');
+        if (btn) { btn.disabled = true; btn.textContent = '登录中...'; } /* 防连点 */
+        App.storage.loginByPasswordAsync(pwd).then(function (res) {
+          if (!res.ok) {
+            showError('auth-login-error', res.error || '登录失败');
+            if (btn) { btn.disabled = false; btn.textContent = '登 录'; }
+            return;
+          }
           close();
           refreshAll();
         });
@@ -88,9 +94,15 @@
         e.preventDefault();
         var nameEl = document.getElementById('auth-reg-name');
         var pwdEl = document.getElementById('auth-reg-pwd');
-        App.storage.registerUser(nameEl ? nameEl.value : '', pwdEl ? pwdEl.value : '')
+        var btn = regForm.querySelector('.auth-submit');
+        if (btn) { btn.disabled = true; btn.textContent = '注册中...'; } /* 防连点 */
+        App.storage.registerUserAsync(nameEl ? nameEl.value : '', pwdEl ? pwdEl.value : '')
           .then(function (res) {
-            if (!res.ok) { showError('auth-reg-error', res.error || '注册失败'); return; }
+            if (!res.ok) {
+              showError('auth-reg-error', res.error || '注册失败');
+              if (btn) { btn.disabled = false; btn.textContent = '注 册'; }
+              return;
+            }
             close(); // 注册成功已自动登录
             refreshAll();
           });

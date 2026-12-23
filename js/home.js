@@ -156,6 +156,20 @@
         refresh: function () { renderPage(container); }
       };
 
+      /* 顶部小巧的「刷新进度」按钮：手动拉云端并静默重渲染卡片 */
+      var refreshBtn = document.createElement('button');
+      refreshBtn.className = 'btn btn-ghost cloud-refresh-btn';
+      refreshBtn.textContent = '🔄 刷新进度';
+      refreshBtn.addEventListener('click', function () {
+        refreshBtn.disabled = true;
+        App.storage.syncFromCloud().then(function () {
+          refreshBtn.disabled = false;
+          handlers.refresh();
+          toast('已同步云端最新进度');
+        });
+      });
+      container.appendChild(refreshBtn);
+
       if (!users.length) {
         /* 0 个账号：清爽空状态 + 注册入口 */
         container.appendChild(buildEmptyState());
@@ -169,6 +183,14 @@
         container.appendChild(row);
       }
       container.appendChild(buildDataManage(renderPage, container));
+
+      /* 本地缓存已秒渲染；后台再静默拉一次云端，有新数据则无感刷新卡片，
+         确保实时看到朋友最新的背词和打卡进度 */
+      if (App.cloud && App.storage.syncFromCloud) {
+        App.storage.syncFromCloud().then(function (changed) {
+          if (changed) handlers.refresh();
+        });
+      }
     });
   }
 

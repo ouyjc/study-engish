@@ -36,6 +36,55 @@
     return { users: [], progress: {} };
   }
 
+  /* ===== 云端同步（本地缓存优先 + 静默推送） =====
+     CLOUD_META_KEY 记录每个用户最近一次已知/推送的云端时间戳，
+     syncFromCloud 时按 updated_at 较新者为准，避免跨设备覆盖丢进度。 */
+  var CLOUD_META_KEY = 'engCloudMeta';
+  var cloudTimer = null;
+
+  function readMeta() {
+    try {
+      var m = JSON.parse(localStorage.getItem(CLOUD_META_KEY));
+      if (m && typeof m === 'object') return m;
+    } catch (e) { /* 损坏则重置 */ }
+    return {};
+  }
+
+  function writeMeta(m) {
+    try { localStorage.setItem(CLOUD_META_KEY, JSON.stringify(m)); } catch (e) { /* 忽略 */ }
+  }
+
+  function cloudReady() {
+    return !!(window.App && App.cloud && App.cloud.pushUserData);
+  }
+
+  /* 立即推送当前登录用户完整数据到云端 */
+  function pushNow(id) {
+    var data = read();
+    var p = data.progress[id];
+    if (!p) return;
+    App.cloud.pushUserData(id, p).then(function (ok) {
+      if (ok) {
+        var meta = readMeta();
+        meta[id] = Date.now();
+        writeMeta(meta);
+      }
+    });
+  }
+
+  /* 防抖约 1.2 秒静默推送；immediate=true 时立即推送（打卡 / 清空进度用） */
+  function scheduleCloudSync(immediate) {
+    if (!cloudReady()) return;
+    var id = localStorage.getItem(LOGIN_KEY);
+    if (!id) return;
+    if (cloudTimer) { clearTimeout(cloudTimer); cloudTimer = null; }
+    if (immediate) { pushNow(id); return; }
+    cloudTimer = setTimeout(function () {
+      cloudTimer = null;
+      pushNow(id);
+    }, 1200);
+  }
+
   function read() {
     try {
       var data = JSON.parse(localStorage.getItem(USERS_KEY));
@@ -133,6 +182,7 @@
         var arr = dayBucket(p, 'learned');
         if (arr.indexOf(word) === -1) arr.push(word);
         write(data);
+        scheduleCloudSync(false);
       }
       return Promise.resolve(data.progress[id]);
     },
@@ -145,6 +195,7 @@
         var arr = dayBucket(p, 'reviewed');
         if (arr.indexOf(word) === -1) arr.push(word);
         write(data);
+        scheduleCloudSync(false);
       }
       return Promise.resolve(data.progress[id] || null);
     },
@@ -171,6 +222,7 @@
       if (data.progress[id]) {
         mutator(data.progress[id]);
         write(data);
+        scheduleCloudSync(false);
       }
       return Promise.resolve(data.progress[id] || null);
     },
@@ -185,6 +237,7 @@
       if (p.checkedIn) {
         p.checkedIn = false;
         write(data);
+        scheduleCloudSync(true); /* 打卡状态变动：立即同步 */
         return Promise.resolve({ ok: true, progress: p });
       }
       var day = p.dailyStats ? p.dailyStats[todayStr()] : null;
@@ -196,6 +249,7 @@
       }
       p.checkedIn = true;
       write(data);
+      scheduleCloudSync(true); /* 打卡状态变动：立即同步 */
       return Promise.resolve({ ok: true, progress: p });
     },
 
@@ -271,8 +325,115 @@
           dailyStats: {}
         };
         write(data);
+        scheduleCloudSync(true); /* 清空进度：立即同步 */
       }
       return Promise.resolve(data.progress[id] || null);
+    },
+
+    /* ===== 云端账号方法（异步，供 auth-modal 调用） ===== */
+
+    /* 云端注册：先校验非空，写云端成功后写本地缓存并设为当前登录用户 */
+    registerUserAsync: function (name, password) {
+      var n = String(name == null ? '' : name).trim();
+      var p = String(password == null ? '' : password).trim();
+      if (!n || !p) {
+        return Promise.resolve({ ok: false, error: '账号名和密码均不能为空' });
+      }
+      if (!App.cloud || !App.cloud.registerUser) {
+        return Promise.resolve({ ok: false, error: '云端服务未就绪，请稍后再试' });
+      }
+      var id = makeId();
+      var initialData = {
+        name: n,
+        learnedWords: [],
+        total: 100,
+        checkedIn: false,
+        dailyStats: {}
+      };
+      return App.cloud.registerUser(id, n, p, initialData).then(function (res) {
+        if (!res.ok) return res;
+        var data = read();
+        data.users.push({ id: id, name: n, password: p, createdAt: Date.now() });
+        data.progress[id] = initialData;
+        write(data);
+        localStorage.setItem(LOGIN_KEY, id);
+        var meta = readMeta();
+        meta[id] = Date.now();
+        writeMeta(meta);
+        return { ok: true, user: { id: id, name: n, password: p } };
+      });
+    },
+
+    /* 云端登录：验证云端账号，成功后用云端最新 data 覆盖本地并设为当前登录用户 */
+    loginByPasswordAsync: function (password) {
+      if (!App.cloud || !App.cloud.loginByPassword) {
+        return Promise.resolve({ ok: false, error: '云端服务未就绪，请稍后再试' });
+      }
+      return App.cloud.loginByPassword(password).then(function (res) {
+        if (!res.ok) return res;
+        var row = res.user;
+        var data = read();
+        var found = null;
+        for (var i = 0; i < data.users.length; i++) {
+          if (data.users[i].id === row.id) { found = data.users[i]; break; }
+        }
+        if (!found) {
+          data.users.push({ id: row.id, name: row.name, password: row.password, createdAt: Date.now() });
+        } else if (row.name) {
+          found.name = row.name;
+        }
+        if (row.data && typeof row.data === 'object') {
+          data.progress[row.id] = row.data; /* 云端最新进度覆盖本地 */
+        } else if (!data.progress[row.id]) {
+          data.progress[row.id] = { name: row.name, learnedWords: [], total: 100, checkedIn: false, dailyStats: {} };
+        }
+        write(data);
+        localStorage.setItem(LOGIN_KEY, row.id);
+        var meta = readMeta();
+        meta[row.id] = row.updated_at ? Date.parse(row.updated_at) : Date.now();
+        writeMeta(meta);
+        return { ok: true, user: { id: row.id, name: row.name, password: row.password } };
+      });
+    },
+
+    /* 云端拉取：更新本地 users 展示列表；当前登录用户按 updated_at 较新者为准，
+       避免跨设备覆盖丢进度。返回是否发生了本地变更。 */
+    syncFromCloud: function () {
+      if (!App.cloud || !App.cloud.fetchAllUsersSummary) {
+        return Promise.resolve(false);
+      }
+      return App.cloud.fetchAllUsersSummary().then(function (rows) {
+        if (!rows || !rows.length) return false;
+        var data = read();
+        var meta = readMeta();
+        var cur = localStorage.getItem(LOGIN_KEY);
+        var changed = false;
+        rows.forEach(function (row) {
+          if (!row || !row.id) return;
+          var found = null;
+          for (var i = 0; i < data.users.length; i++) {
+            if (data.users[i].id === row.id) { found = data.users[i]; break; }
+          }
+          if (!found) {
+            data.users.push({ id: row.id, name: row.name, password: row.password || '', createdAt: Date.now() });
+            changed = true;
+          } else if (row.name && found.name !== row.name) {
+            found.name = row.name;
+            changed = true;
+          }
+          var cloudTs = row.updated_at ? Date.parse(row.updated_at) : 0;
+          if (cur === row.id && row.data && typeof row.data === 'object') {
+            var localTs = meta[row.id] || 0;
+            if (cloudTs >= localTs) { /* 云端较新（或持平）：以云端为准 */
+              data.progress[row.id] = row.data;
+              changed = true;
+            }
+          }
+          meta[row.id] = Math.max(meta[row.id] || 0, cloudTs || 0);
+        });
+        if (changed) { write(data); writeMeta(meta); }
+        return changed;
+      }).catch(function () { return false; });
     }
   };
 })();
