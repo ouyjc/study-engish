@@ -160,10 +160,19 @@
     if (App.pages.current) return;
     var d = App.pages.defaultId;
     App.pages.go(pages[d] ? d : order[0]);
-    /* 首屏（泡泡主页）渲染完成后，再后台异步加载大体积词库/lemma-map，
-       不阻塞首次绘制；加载完成前各页自行显示「加载中」提示 */
+    /* 首屏（泡泡主页）渲染完成后，延迟 1.5 秒再后台静默加载大体积
+       词库/lemma-map，不与首屏抢带宽；加载完成前各页自行显示「加载中」提示。
+       若用户提前点击/输入（词书、查词等），下方一次性监听会立刻触发加载；
+       review/study/study-setup 页也各自会在词库为空时立即调 ensureBooks()。 */
     if (App.words && App.words.ensureBooks) {
-      setTimeout(function () { App.words.ensureBooks(); }, 0);
+      setTimeout(function () { App.words.ensureBooks(); }, 1500);
+      var kick = function () {
+        document.removeEventListener('pointerdown', kick, true);
+        document.removeEventListener('keydown', kick, true);
+        App.words.ensureBooks();
+      };
+      document.addEventListener('pointerdown', kick, true);
+      document.addEventListener('keydown', kick, true);
     }
   }
   if (document.readyState === 'loading') {

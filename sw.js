@@ -1,17 +1,19 @@
 /* ===== sw.js：极简 Service Worker，缓存词库/例句与核心静态资源 =====
-   策略：
+   策略（Stale-While-Revalidate，缓存优先 + 后台静默更新）：
    - install：预缓存核心静态资源 + 全部词库/lemma-map（约 3MB），
-     单个失败不阻塞整体（Promise.allSettled 语义，用循环逐个 catch）；
-   - fetch：仅拦截同源 GET；词库/静态资源 cache-first，未命中则网络并写入缓存；
+     单个失败不阻塞整体（循环逐个 catch）；
+   - fetch：仅拦截同源 GET；命中缓存则立即返回（秒开），同时后台异步
+     fetch 网络并静默写回缓存（绝不死等网络）；未命中才走网络并写入缓存；
      Supabase / 有道发音 / mymemory 翻译等 API 请求一律放行不缓存；
    - activate：删除旧版本缓存（缓存名含 VERSION，改版本号即自动清旧）；
-     skipWaiting + clients.claim 让新 SW 立即接管，更新后刷新即生效。
+     skipWaiting + clients.claim 让新 SW 立即接管，更新后无需手动刷新。
    约定：不使用 ES6 import/export。 */
 (function () {
-  var VERSION = 'v1'; // 改这里即可强制刷新全部缓存
+  var VERSION = 'v2'; // 改这里即可强制刷新全部缓存
   var CACHE_NAME = 'study-english-' + VERSION;
 
-  /* 核心静态资源 + 词库数据（词库带 ?v=2，与 words.js ensureBooks 注入一致） */
+  /* 核心静态资源 + 词库数据（词库带 ?v=2，与 words.js ensureBooks 注入一致；
+     首屏 14 个 JS 已合并为 js/app.bundle.js，只预缓存合并文件） */
   var PRECACHE = [
     './',
     'index.html',
@@ -19,20 +21,7 @@
     'css/portal.css?v=8',
     'css/desktop.css?v=3',
     'css/mobile.css?v=5',
-    'js/cloud.js?v=3',
-    'js/storage.js?v=5',
-    'js/app.js?v=8',
-    'js/auth-modal.js?v=4',
-    'js/home.js?v=4',
-    'js/words.js?v=2',
-    'js/srs.js?v=2',
-    'js/speech.js?v=3',
-    'js/search.js?v=5',
-    'js/translate.js?v=1',
-    'js/portal.js?v=6',
-    'js/review.js?v=6',
-    'js/study-setup.js?v=1',
-    'js/study.js?v=4',
+    'js/app.bundle.js?v=1',
     'js/lemma-map.js?v=2',
     'js/books/core.js?v=2',
     'js/books/daily.js?v=2',
@@ -77,17 +66,18 @@
       }
       return; // 其他外链也不拦截
     }
-    /* 同源 GET：cache-first，未命中走网络并写入缓存 */
+    /* 同源 GET：Stale-While-Revalidate——缓存命中立即返回（秒开），
+       同时后台静默 fetch 网络更新缓存；未命中才走网络并写入缓存。 */
     e.respondWith(
       caches.match(req).then(function (hit) {
-        if (hit) return hit;
-        return fetch(req).then(function (res) {
+        var network = fetch(req).then(function (res) {
           if (res && res.ok) {
             var copy = res.clone();
             caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
           }
           return res;
-        });
+        }).catch(function () { return hit; }); // 离线且网络失败时兜底用旧缓存
+        return hit || network;
       })
     );
   });
