@@ -20,24 +20,28 @@
 
   <script src="js/cloud.js?v=3"></script>
   <script src="js/storage.js?v=5"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/app.js?v=8"></script>
   <script src="js/auth-modal.js?v=4"></script>
   <script src="js/home.js?v=4"></script>
-  <script src="js/lemma-map.js?v=2"></script>
-  <script src="js/words.js?v=1"></script>
-  <script src="js/books/core.js?v=2"></script>
-  <script src="js/books/daily.js?v=2"></script>
-  <script src="js/books/scene.js?v=2"></script>
-  <script src="js/books/advanced_spoken.js?v=2"></script>
-  <script src="js/books/reading.js?v=2"></script>
-  <script src="js/books/slang.js?v=1"></script>
+  <script src="js/words.js?v=2"></script>
   <script src="js/srs.js?v=2"></script>
-  <script src="js/speech.js?v=2"></script>
-  <script src="js/search.js?v=4"></script>
+  <script src="js/speech.js?v=3"></script>
+  <script src="js/search.js?v=5"></script>
   <script src="js/translate.js?v=1"></script>
   <script src="js/portal.js?v=6"></script>
-  <script src="js/review.js?v=5"></script>
-  <script src="js/study-setup.js"></script>
-  <script src="js/study.js?v=3"></script>
+  <script src="js/review.js?v=6"></script>
+  <script src="js/study-setup.js?v=1"></script>
+  <script src="js/study.js?v=4"></script>
+  <!-- 大体积词库/lemma-map（约 3MB）不再同步引入，
+       首屏渲染后由 App.words.ensureBooks() 后台顺序加载（见 js/words.js） -->
+  <script>
+    /* Service Worker：缓存词库/例句与核心静态资源，二次打开秒开；
+       不拦截 Supabase/有道/翻译 API 请求；版本号变更时自动清旧缓存 */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js?v=1').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

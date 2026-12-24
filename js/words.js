@@ -144,12 +144,45 @@
     return out;
   }
 
+  /* ===== 词库/lemma-map 非阻塞异步加载 =====
+     index.html 不再同步引入这些大文件（合计约 3MB），改为首屏渲染后
+     由 App.words.ensureBooks() 逐个注入 script 加载（顺序加载避免抢带宽）。
+     返回 Promise，加载完成（或全部尝试完毕）后 resolve，可重复调用。 */
+  var BOOK_FILES = [
+    'js/lemma-map.js',
+    'js/books/core.js',
+    'js/books/daily.js',
+    'js/books/scene.js',
+    'js/books/advanced_spoken.js',
+    'js/books/reading.js',
+    'js/books/slang.js'
+  ];
+  var booksLoading = null;
+
+  function ensureBooks() {
+    if (booksLoading) return booksLoading;
+    booksLoading = new Promise(function (resolve) {
+      var i = 0;
+      function next() {
+        if (i >= BOOK_FILES.length) { resolve(); return; }
+        var s = document.createElement('script');
+        s.src = BOOK_FILES[i++] + '?v=2';
+        s.onload = next;
+        s.onerror = next; // 单个失败不阻塞后续
+        document.head.appendChild(s);
+      }
+      next();
+    });
+    return booksLoading;
+  }
+
   App.words = {
     books: books, // 与 getBooks() 同一数组引用，兼容旧写法
     registerBook: registerBook,
     getBooks: getBooks,
     getBook: getBook,
     findWord: findWord,
-    searchWords: searchWords
+    searchWords: searchWords,
+    ensureBooks: ensureBooks
   };
 })();

@@ -58,7 +58,20 @@
   function render(opts) {
     var container = opts.container;
     var book = findBook(opts.bookId);
-    if (!book) return;
+    if (!book) {
+      /* 词库尚未加载完（首屏后台加载中）：轻量「加载中」提示，
+         加载完成后自动重绘本页 */
+      if (!(App.words.books || []).length) {
+        container.innerHTML = '';
+        var lb = el('div', 'card placeholder-card');
+        lb.appendChild(el('p', null, '词库加载中…'));
+        container.appendChild(lb);
+        if (App.words.ensureBooks) {
+          App.words.ensureBooks().then(function () { render(opts); });
+        }
+      }
+      return;
+    }
 
     /* 抽屉 UI 状态（drawerOpen/filter/search/page）跨 render 保留，
        否则每次重绘都会被重置，导致抽屉打不开、过滤失效 */

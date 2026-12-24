@@ -216,6 +216,10 @@
   function rate(rating) {
     if (!state.revealed || state.pos >= state.queue.length) return;
     var w = state.queue[state.pos];
+    /* 切到下一词时自动发音一次：在评分按钮的 click 链路内同步调用，
+       不等 rateWord 的 Promise，避免脱离用户手势被拦截 */
+    var nextW = state.queue[state.pos + 1];
+    if (nextW) speak(nextW.word);
     App.srs.rateWord(w.word, rating).then(function (res) {
       state.rated++;
       if (res && res.requeue) state.queue.push(w); // 「忘了」塞回队尾，直到本轮不再忘
@@ -263,6 +267,9 @@
       var rated = document.getElementById('rv-rated');
       if (rated) rated.textContent = '0';
       renderCard();
+      /* 随机抽查开场自动读第一个词（队列需异步取词，此处为尽力而为） */
+      var fw = state.queue[0];
+      if (fw) speak(fw.word);
     });
   }
 
@@ -339,7 +346,12 @@
       if (btn.classList.contains('rv-tag')) { App.wordModal.open(btn.getAttribute('data-word')); }
     });
 
-    load();
+    /* 词库尚未加载完（首屏后台加载中）：加载完成后重进本页以生成词书筛选标签 */
+    if (App.words.ensureBooks && !App.words.getBooks().length) {
+      App.words.ensureBooks().then(function () { App.pages.go('review'); });
+    } else {
+      load();
+    }
   }
 
   /* 加载概览数据 + 初始队列；统计 / 预报图 / 闪卡队列均跟随当前筛选标签 */

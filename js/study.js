@@ -51,6 +51,17 @@
       return;
     }
 
+    /* 词库尚未加载完（首屏后台加载中）：显示轻量提示，加载完成后重进本页 */
+    if (!App.words.books.length) {
+      var lb = el('div', 'card placeholder-card');
+      lb.appendChild(el('p', null, '词库加载中…'));
+      container.appendChild(lb);
+      if (App.words.ensureBooks) {
+        App.words.ensureBooks().then(function () { App.pages.go('study'); });
+      }
+      return;
+    }
+
     /* ---------- 会话状态 ---------- */
     var state = {
       bookId: App.words.books[0].id,
@@ -100,8 +111,10 @@
       });
     }
 
-    /* ============ 视图 2：三步连环答题页 ============ */
-    function renderQuiz() {
+    /* ============ 视图 2：三步连环答题页 ============
+       autoSpeak === false 时不自动发音（用于调用方已在 click 链路内
+       同步读过下一词的场景，避免重复读） */
+    function renderQuiz(autoSpeak) {
       body.innerHTML = '';
       if (!state.queue.length) { renderSummary(); return; }
 
@@ -131,6 +144,9 @@
       else renderStage2(card, w, item);
 
       body.appendChild(card);
+      /* 切到新词时自动发音一次：本函数多由按钮 click 直接调用，
+         此处同步 play() 在用户手势链路内，不被夸克/iOS Safari 拦截 */
+      if (autoSpeak !== false) speak(w.word, 0.95);
     }
 
     /* 答案展示区（释义 + 例句 + related 小标签） */
@@ -267,7 +283,10 @@
           state.queue.shift();
           state.firstPass++;
           App.srs.initNewWord(w.word);
-          App.storage.addLearnedWord(App.storage.getLogin(), w.word).then(renderQuiz);
+          /* 在 click 链路内同步读下一词，再异步渲染（渲染时跳过自动发音） */
+          var nextW = state.queue[0];
+          if (nextW) speak(nextW.w.word, 0.95);
+          App.storage.addLearnedWord(App.storage.getLogin(), w.word).then(function () { renderQuiz(false); });
         });
         bWrong.addEventListener('click', function () {
           state.queue.shift();
@@ -299,7 +318,10 @@
             state.queue.shift();
             item.stage = 2;
             state.queue.splice(insertDelay(state.queue), 0, item);
-            setTimeout(renderQuiz, 350);
+            /* 在 click 链路内同步读下一词，350ms 后仅负责换卡 */
+            var nextW = state.queue[0];
+            if (nextW) speak(nextW.w.word, 0.95);
+            setTimeout(function () { renderQuiz(false); }, 350);
           } else {
             b.classList.add('is-wrong');
             Array.prototype.forEach.call(list.children, function (c) {
@@ -341,7 +363,10 @@
         bDone.addEventListener('click', function () {
           state.queue.shift();
           App.srs.initNewWord(w.word);
-          App.storage.addLearnedWord(App.storage.getLogin(), w.word).then(renderQuiz);
+          /* 在 click 链路内同步读下一词，再异步渲染（渲染时跳过自动发音） */
+          var nextW = state.queue[0];
+          if (nextW) speak(nextW.w.word, 0.95);
+          App.storage.addLearnedWord(App.storage.getLogin(), w.word).then(function () { renderQuiz(false); });
         });
         bWrong.addEventListener('click', function () {
           state.queue.shift();

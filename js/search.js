@@ -212,6 +212,10 @@
     var w = obj ? obj.word : String(wordOrObj || '').trim();
     if (!w) return;
 
+    /* 进入词汇详情时自动发音一次：open() 均由点击事件直接调用，
+       此处同步 play() 在用户手势链路内，不被夸克/iOS Safari 拦截 */
+    if (App.speech) App.speech.speak(w);
+
     currentTags = [];
     currentWord = w;
     var html = '<div class="wm-head"><span class="wm-word">' + esc(w) + '</span>' +
@@ -241,6 +245,9 @@
     document.getElementById('word-modal-card').innerHTML = html;
     ov.hidden = false;
     initSrsBtn(w);
+    /* 打开详情时自动发音一次：open() 均在 click/keydown 事件链路内被调用，
+       此处同步 play() 不被夸克/iOS Safari 拦截，不加 setTimeout */
+    speak(w);
   }
 
   App.wordModal = { open: open, close: close, renderClickableSentence: renderClickableSentence };

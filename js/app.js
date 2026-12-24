@@ -160,6 +160,11 @@
     if (App.pages.current) return;
     var d = App.pages.defaultId;
     App.pages.go(pages[d] ? d : order[0]);
+    /* 首屏（泡泡主页）渲染完成后，再后台异步加载大体积词库/lemma-map，
+       不阻塞首次绘制；加载完成前各页自行显示「加载中」提示 */
+    if (App.words && App.words.ensureBooks) {
+      setTimeout(function () { App.words.ensureBooks(); }, 0);
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', pickDefault);
