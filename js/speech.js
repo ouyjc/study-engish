@@ -1,47 +1,48 @@
 /* ===== speech.js：全站统一发音模块，挂载到 window.App.speech =====
    公共接口：App.speech.speak(text, rate)
-   设计要点（解决点击后 2~3 秒延迟）：
-   1) 页面初始化即缓存语音列表，并监听 onvoiceschanged 补取；
-   2) 严格优先本地离线语音（localService === true 且 en-US / en-GB），
-      避开需要联网等待的 Online / Natural 云端语音；完全没有本地英语语音时才降级；
-   3) 仅在 speaking || pending 时才 cancel()，避免空闲 cancel 引起 Chromium 卡顿；
-   4) 短文本防抖：250ms 内重复点击同一文本直接忽略，防止连点卡死队列。
+   架构（在线音频优先 + 浏览器语音兜底）：
+   1) 优先用单个复用的 HTML5 Audio 播放有道 HTTPS 在线发音
+      （国内直连免代理，单词/例句均可），type=2 为美音；
+   2) 每次触发先 pause() + currentTime=0，重设 src 后**同步**调用 play()，
+      不加 setTimeout/async 延迟，避免夸克/Safari 拦截非用户手势音频；
+   3) 仅当 audio.onerror 或 play() Promise reject（如断网）时，
+      降级到 window.speechSynthesis（try/catch + 'speechSynthesis' in window 判断）；
+   4) 保留 250ms 连点防抖。
    约定：不使用 ES6 import/export，不使用 element.style。 */
 (function () {
   window.App = window.App || {};
 
-  var synth = window.speechSynthesis || null;
-  var chosenVoice = null;
-  var logged = false;
+  var audio = new Audio();
+  audio.preload = 'auto';
+
   var lastText = '';
   var lastTime = 0;
   var DEBOUNCE_MS = 250;
 
-  /* 选语音：本地离线英语优先，云端英语兜底 */
+  /* ===== 兜底：浏览器 speechSynthesis（夸克可能无语音包） ===== */
+  var synth = ('speechSynthesis' in window) ? window.speechSynthesis : null;
+  var chosenVoice = null;
+  var logged = false;
+
   function pickVoice() {
     var voices = (synth && synth.getVoices()) || [];
     var i, v;
-    /* 1) 本地离线 en-US */
     for (i = 0; i < voices.length; i++) {
       v = voices[i];
       if (v.localService === true && /^en(-|_)US/i.test(v.lang || '')) return v;
     }
-    /* 2) 本地离线 en-GB */
     for (i = 0; i < voices.length; i++) {
       v = voices[i];
       if (v.localService === true && /^en(-|_)GB/i.test(v.lang || '')) return v;
     }
-    /* 3) 本地离线任意英语 */
     for (i = 0; i < voices.length; i++) {
       v = voices[i];
       if (v.localService === true && /^en(-|_)/i.test(v.lang || '')) return v;
     }
-    /* 4) 降级：云端 en-US */
     for (i = 0; i < voices.length; i++) {
       v = voices[i];
       if (/^en(-|_)US/i.test(v.lang || '')) return v;
     }
-    /* 5) 降级：云端任意英语 */
     for (i = 0; i < voices.length; i++) {
       v = voices[i];
       if (/^en(-|_)/i.test(v.lang || '')) return v;
@@ -52,16 +53,15 @@
   function logVoice() {
     if (logged || !chosenVoice) return;
     logged = true;
-    console.log('[speech] 选中语音: ' + chosenVoice.name +
+    console.log('[speech] 兜底语音: ' + chosenVoice.name +
       ' | localService=' + chosenVoice.localService +
       ' | lang=' + chosenVoice.lang);
   }
 
-  function init() {
+  function initSynth() {
     if (!synth) return;
     chosenVoice = pickVoice();
     logVoice();
-    /* 首次加载语音列表可能为空，voiceschanged 后重新选取并打日志核验 */
     synth.onvoiceschanged = function () {
       chosenVoice = pickVoice();
       logged = false;
@@ -69,24 +69,44 @@
     };
   }
 
-  /* 统一播放入口：rate 默认 0.95 */
-  function speak(text, rate) {
-    if (!synth || !text) return;
-    var now = Date.now();
-    if (text === lastText && now - lastTime < DEBOUNCE_MS) return; /* 连点防抖 */
-    lastText = text;
-    lastTime = now;
+  /* 降级：浏览器语音合成（断网/音频加载失败时） */
+  function speakFallback(text, rate) {
+    if (!synth) return;
     try {
-      if (synth.speaking || synth.pending) synth.cancel(); /* 仅忙时打断 */
+      if (synth.speaking || synth.pending) synth.cancel();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = 'en-US';
       u.rate = rate || 0.95;
       if (!chosenVoice) chosenVoice = pickVoice();
       if (chosenVoice) u.voice = chosenVoice;
       synth.speak(u);
-    } catch (e) { /* 浏览器不支持则静默 */ }
+    } catch (e) { /* 不支持则静默 */ }
+  }
+
+  /* 统一播放入口：在线音频优先，失败降级浏览器语音 */
+  function speak(text, rate) {
+    if (!text) return;
+    var now = Date.now();
+    if (text === lastText && now - lastTime < DEBOUNCE_MS) return; /* 连点防抖 */
+    lastText = text;
+    lastTime = now;
+
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.onerror = function () { speakFallback(text, rate); };
+      audio.src = 'https://dict.youdao.com/dictvoice?audio=' +
+        encodeURIComponent(text) + '&type=2';
+      /* 同步调用 play()，不加任何延迟，保证在用户手势内不被拦截 */
+      var p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () { speakFallback(text, rate); });
+      }
+    } catch (e) {
+      speakFallback(text, rate);
+    }
   }
 
   App.speech = { speak: speak };
-  init();
+  initSynth();
 })();
