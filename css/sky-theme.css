@@ -4,6 +4,25 @@
    本文件负责：天象各层样式、透明底打通、磨砂玻璃升级、深夜高对比、漂浮/回弹动效。
    约定：不使用 ES6 import/export；动效只用 transform/opacity，保证手机流畅。 */
 
+/* ---------- 0. 旧版纯色主题彻底禁用（!important 覆盖，防点击/刷新复发） ---------- */
+body[data-time-theme] { background: transparent !important; }
+body[data-time-theme] .shell,
+body[data-time-theme] .shell.is-portal,
+body[data-time-theme] .main-content { background: transparent !important; }
+/* 旧版纯色卡片/面板：统一压回柔和磨砂玻璃质感 */
+body[data-time-theme] .card,
+body[data-time-theme] .dash-card,
+body[data-time-theme] .panel,
+body[data-time-theme] .review-card,
+body[data-time-theme] .study-card {
+  background: rgba(255, 255, 255, 0.5) !important;
+  backdrop-filter: blur(12px) saturate(1.2) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: 0 8px 24px rgba(70, 86, 110, 0.14),
+              inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+}
+
 /* ---------- 1. 天象底层容器 ---------- */
 #sky-scene {
   position: fixed;
@@ -186,6 +205,37 @@ body[data-sky="night"] .auth-logout-btn {
 }
 body[data-sky="night"] .auth-logout-btn { color: #6ee7b7; }
 
+/* ---------- 5.5 子页卡片统一磨砂玻璃（4 个时段一致，不被切成生硬纯色） ---------- */
+.card,
+.dash-card,
+.panel,
+.review-card,
+.study-card {
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+body[data-sky="night"] .card,
+body[data-sky="night"] .dash-card,
+body[data-sky="night"] .panel,
+body[data-sky="night"] .review-card,
+body[data-sky="night"] .study-card {
+  background: rgba(10, 16, 38, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 5.6 傍晚/深夜：天空上的页面大标题可读性 ---------- */
+body[data-sky="evening"] .page-title,
+body[data-sky="evening"] .main-title,
+body[data-sky="evening"] .dash-title,
+body[data-sky="evening"] h1,
+body[data-sky="night"] .page-title,
+body[data-sky="night"] .main-title,
+body[data-sky="night"] .dash-title,
+body[data-sky="night"] h1 {
+  color: #f8fafc;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
 /* ---------- 6. 角落天象切换胶囊（毛玻璃） ---------- */
 .sky-toggle {
   position: fixed;
@@ -215,8 +265,17 @@ body[data-sky="night"] .sky-toggle {
   border-color: rgba(255, 255, 255, 0.2);
   color: #e2e8f0;
 }
+/* 子页（#side-nav 可见）：同一按钮嵌入侧栏最底部居中，不再悬浮 */
+.sky-toggle--dock {
+  position: static !important;
+  right: auto;
+  bottom: auto;
+  align-self: center;
+  margin: 12px auto 14px;
+}
 @media (max-width: 768px) {
   .sky-toggle { right: 12px; bottom: 12px; padding: 7px 12px; font-size: 12px; }
+  .sky-toggle--dock { right: auto; bottom: auto; margin: 10px auto 12px; }
 }
 
 /* ---------- 减弱动效 ---------- */

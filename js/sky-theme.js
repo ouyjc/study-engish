@@ -441,6 +441,50 @@
     refresh();
   }
 
+  /* ---------- 旧版纯色主题清理（防复发） ----------
+     旧脚本会在 <body> 上写 data-time-theme 并向 #side-nav 注入旧主题按钮。
+     启动时、定时与 MutationObserver 中反复清除，确保点击/刷新后不复发。 */
+  var OLD_TOGGLE_SELECTORS = '.theme-toggle, #theme-toggle, .time-theme-toggle, .sky-theme-toggle, [data-theme-toggle], [data-time-theme-btn]';
+  function cleanOldTheme() {
+    if (document.body.hasAttribute('data-time-theme')) {
+      document.body.removeAttribute('data-time-theme');
+    }
+    var nav = document.getElementById('side-nav');
+    if (!nav) return;
+    var olds = nav.querySelectorAll(OLD_TOGGLE_SELECTORS);
+    for (var i = 0; i < olds.length; i++) {
+      if (olds[i] !== toggleEl && olds[i].parentNode) olds[i].parentNode.removeChild(olds[i]);
+    }
+    /* 兜底：按文案识别旧按钮（保留导航项 / 用户区 / 退出按钮） */
+    var btns = nav.querySelectorAll('button');
+    for (var j = 0; j < btns.length; j++) {
+      if (btns[j] === toggleEl) continue;
+      if (/主题|天象|时段/.test(btns[j].textContent || '')) {
+        btns[j].parentNode.removeChild(btns[j]);
+      }
+    }
+  }
+
+  /* ---------- 唯一切换按钮的自适应位置 ----------
+     子页（#side-nav 可见）：嵌入侧栏最底部居中；首页（侧栏隐藏）：右下角悬浮。 */
+  function sideNavVisible() {
+    var nav = document.getElementById('side-nav');
+    if (!nav) return false;
+    var cs = window.getComputedStyle(nav);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && nav.offsetParent !== null;
+  }
+  function syncToggle() {
+    if (!toggleEl) return;
+    var nav = document.getElementById('side-nav');
+    if (nav && sideNavVisible()) {
+      if (toggleEl.parentNode !== nav) nav.appendChild(toggleEl);
+      toggleEl.classList.add('sky-toggle--dock');
+    } else {
+      if (toggleEl.parentNode !== document.body) document.body.appendChild(toggleEl);
+      toggleEl.classList.remove('sky-toggle--dock');
+    }
+  }
+
   function init() {
     reducedMotion = window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -464,7 +508,7 @@
     var resizeTimer = 0;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(resize, 180);
+      resizeTimer = setTimeout(function () { resize(); syncToggle(); }, 180);
     });
     /* 页面切后台自动暂停渲染，回前台恢复（省电） */
     document.addEventListener('visibilitychange', function () {
@@ -475,7 +519,17 @@
     resize();
     refresh();
     startLoop();
-    setInterval(refresh, 5 * 60 * 1000); /* 每 5 分钟按本地时间重新判定 */
+    cleanOldTheme();
+    syncToggle();
+    /* 旧脚本可能在任意时刻重设 data-time-theme / 注入旧按钮，或切换侧栏显隐：
+       用 MutationObserver 即时清理并同步按钮位置 */
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(function () { cleanOldTheme(); syncToggle(); });
+      mo.observe(document.body, { attributes: true, attributeFilter: ['data-time-theme', 'class', 'style'] });
+      var navEl = document.getElementById('side-nav');
+      if (navEl) mo.observe(navEl, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    setInterval(function () { refresh(); cleanOldTheme(); syncToggle(); }, 5 * 60 * 1000); /* 每 5 分钟重判时段 + 清旧主题 + 同步按钮 */
   }
 
   if (document.readyState === 'loading') {
