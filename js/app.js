@@ -188,4 +188,61 @@
       if (changed) App.pages.refreshAll();
     });
   }
+
+  /* ============ 随时间变化的动态背景主题 ============
+     按本地小时数给 <body> 设 data-time-theme（CSS 变量驱动）：
+     morning 6-10 点 / afternoon 11-16 点 / evening 17-19 点 / night 20-5 点。
+     侧边栏底部小按钮可在「自动/清晨/午后/傍晚/深夜」间切换预览，
+     选择存 localStorage；每 5 分钟自动重查一次时间。 */
+  var THEME_KEY = 'timeThemePref';
+  var THEME_ORDER = ['auto', 'morning', 'afternoon', 'evening', 'night'];
+  var THEME_LABEL = { auto: '自动', morning: '清晨', afternoon: '午后', evening: '傍晚', night: '深夜' };
+
+  function autoTheme() {
+    var h = new Date().getHours();
+    if (h >= 6 && h <= 10) return 'morning';
+    if (h >= 11 && h <= 16) return 'afternoon';
+    if (h >= 17 && h <= 19) return 'evening';
+    return 'night';
+  }
+
+  function themePref() {
+    var pref = 'auto';
+    try { pref = localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) {}
+    return THEME_ORDER.indexOf(pref) === -1 ? 'auto' : pref;
+  }
+
+  function applyTheme() {
+    var pref = themePref();
+    var t = pref === 'auto' ? autoTheme() : pref;
+    document.body.setAttribute('data-time-theme', t);
+    var btn = document.getElementById('theme-toggle');
+    if (btn) btn.textContent = '◐ ' + THEME_LABEL[pref];
+  }
+  applyTheme();
+  /* 每 5 分钟检查一次时间，配合 CSS transition: background 1.2s ease 平滑过渡 */
+  setInterval(applyTheme, 5 * 60 * 1000);
+
+  /* 侧边栏底部主题切换小按钮：点击循环 自动→清晨→午后→傍晚→深夜→自动 */
+  var themeBtn = document.createElement('button');
+  themeBtn.id = 'theme-toggle';
+  themeBtn.type = 'button';
+  themeBtn.className = 'theme-toggle';
+  themeBtn.addEventListener('click', function () {
+    var i = THEME_ORDER.indexOf(themePref());
+    try { localStorage.setItem(THEME_KEY, THEME_ORDER[(i + 1) % THEME_ORDER.length]); } catch (e) {}
+    applyTheme();
+  });
+  var sideNavEl = document.getElementById('side-nav');
+  if (sideNavEl) sideNavEl.appendChild(themeBtn);
+
+  /* 页面最底层的环境光斑泡泡（样式见 css/base.css .ambient-bg） */
+  var ambientEl = document.createElement('div');
+  ambientEl.className = 'ambient-bg';
+  ambientEl.setAttribute('aria-hidden', 'true');
+  ambientEl.innerHTML =
+    '<span class="ambient-orb ambient-orb-1"></span>' +
+    '<span class="ambient-orb ambient-orb-2"></span>' +
+    '<span class="ambient-orb ambient-orb-3"></span>';
+  document.body.insertBefore(ambientEl, document.body.firstChild);
 })();

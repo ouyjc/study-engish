@@ -19,10 +19,139 @@
 
 body {
   font-family: var(--font);
-  background: var(--c-bg);
+  background: var(--bg-grad, var(--c-bg));
   color: var(--c-text);
   -webkit-font-smoothing: antialiased;
+  transition: background 1.2s ease;
 }
+
+/* ============ 随时间变化的 4 套主题背景（js/app.js 设置 data-time-theme） ============ */
+/* morning 清晨：浅蓝 + 暖杏柔和渐变 */
+body[data-time-theme="morning"] {
+  --bg-grad: linear-gradient(160deg, #dbe9fb 0%, #eef4fd 46%, #fdeeda 100%);
+}
+/* afternoon 午后：明亮薄荷青 + 云白渐变 */
+body[data-time-theme="afternoon"] {
+  --bg-grad: linear-gradient(160deg, #d7f5ec 0%, #ecfbf6 50%, #f6fdff 100%);
+}
+/* evening 傍晚：晚霞橘粉 + 淡紫渐变 */
+body[data-time-theme="evening"] {
+  --bg-grad: linear-gradient(160deg, #ffe2cd 0%, #fdd9e4 52%, #e7ddf8 100%);
+}
+/* night 深夜：靛蓝护眼暗色模式，同步翻转卡片/边框/文字等全部 CSS 变量 */
+body[data-time-theme="night"] {
+  --bg-grad: linear-gradient(165deg, #121a30 0%, #0d1424 55%, #141c31 100%);
+  --c-bg: #0d1424;
+  --c-surface: #1b2436;
+  --c-primary: #7aa2ff;
+  --c-primary-soft: #26324e;
+  --c-success: #34c99a;
+  --c-success-soft: #17342c;
+  --c-text: #e7ecf6;
+  --c-muted: #9aa8bf;
+  --c-border: #2d3a55;
+  --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* ---- 夜间模式：覆盖各组件里写死的白底/灰字，保证暗色下全部可读 ---- */
+body[data-time-theme="night"] .side-nav {
+  background: rgba(19, 26, 43, 0.78);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+body[data-time-theme="night"] .rv-card,
+body[data-time-theme="night"] .rv-done,
+body[data-time-theme="night"] .rv-rate,
+body[data-time-theme="night"] .wm-card,
+body[data-time-theme="night"] .gs-dropdown,
+body[data-time-theme="night"] .book-tab,
+body[data-time-theme="night"] .round-opt,
+body[data-time-theme="night"] .rv-mode-btn,
+body[data-time-theme="night"] .rv-filter-tab,
+body[data-time-theme="night"] .setup-filter-btn,
+body[data-time-theme="night"] .option-btn {
+  background: var(--c-surface);
+  color: var(--c-text);
+  border-color: var(--c-border);
+}
+body[data-time-theme="night"] .rv-stat,
+body[data-time-theme="night"] .rv-chart,
+body[data-time-theme="night"] .rv-sentence,
+body[data-time-theme="night"] .wm-sentence,
+body[data-time-theme="night"] .rv-filter-n {
+  background: #222c42;
+}
+body[data-time-theme="night"] .gs-input,
+body[data-time-theme="night"] .modal-input,
+body[data-time-theme="night"] .setup-search,
+body[data-time-theme="night"] .rv-filter select,
+body[data-time-theme="night"] .auth-input {
+  background: #222c42;
+  color: var(--c-text);
+  border-color: var(--c-border);
+}
+body[data-time-theme="night"] .rv-phonetic,
+body[data-time-theme="night"] .rv-progress,
+body[data-time-theme="night"] .rv-rate-hint,
+body[data-time-theme="night"] .rv-keys,
+body[data-time-theme="night"] .rv-chart-n,
+body[data-time-theme="night"] .rv-chart-d,
+body[data-time-theme="night"] .rv-sentence-cn,
+body[data-time-theme="night"] .rv-stat-l,
+body[data-time-theme="night"] .rv-filter,
+body[data-time-theme="night"] .rv-tags-label,
+body[data-time-theme="night"] .rv-done-sub,
+body[data-time-theme="night"] .missed-meaning,
+body[data-time-theme="night"] .wm-phonetic,
+body[data-time-theme="night"] .wm-sentence-cn,
+body[data-time-theme="night"] .gs-phonetic,
+body[data-time-theme="night"] .gs-meaning,
+body[data-time-theme="night"] .gs-book,
+body[data-time-theme="night"] .rv-mode-btn,
+body[data-time-theme="night"] .rv-filter-tab,
+body[data-time-theme="night"] .setup-stat,
+body[data-time-theme="night"] .setup-empty,
+body[data-time-theme="night"] .setup-pager-info,
+body[data-time-theme="night"] .word-item-meaning {
+  color: var(--c-muted);
+}
+body[data-time-theme="night"] .word-item-name:hover,
+body[data-time-theme="night"] .word-item-meaning:hover { background: rgba(255, 255, 255, 0.08); }
+body[data-time-theme="night"] .option-btn.is-wrong { background: #3a2430; border-color: #b05555; color: #f0a3a3; }
+body[data-time-theme="night"] .stage-1 { background: #3a2f1d; color: #e0b36a; }
+body[data-time-theme="night"] .shell.is-portal {
+  background: linear-gradient(165deg, #131b31 0%, #0d1424 58%, #141c31 100%);
+}
+body[data-time-theme="night"] .pb-title { color: #e7ecf6; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55); }
+body[data-time-theme="night"] .pb-sub { color: #9aa8bf; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55); }
+body[data-time-theme="night"] .portal-title { color: #e7ecf6; }
+body[data-time-theme="night"] .portal-subtitle { color: #9aa8bf; }
+body[data-time-theme="night"] .portal-user {
+  background: rgba(27, 36, 54, 0.6);
+  color: #cdd7e8;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+body[data-time-theme="night"] .portal-search-input {
+  background: rgba(27, 36, 54, 0.6);
+  color: #e7ecf6;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+body[data-time-theme="night"] .portal-search-input::placeholder { color: #7c8aa2; }
+body[data-time-theme="night"] .portal-dropdown {
+  background: rgba(22, 29, 46, 0.92);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+body[data-time-theme="night"] .portal-dd-word { color: #e7ecf6; }
+body[data-time-theme="night"] .portal-dd-meaning,
+body[data-time-theme="night"] .portal-dd-phonetic { color: #9aa8bf; }
+body[data-time-theme="night"] .auth-dialog {
+  background: rgba(24, 31, 48, 0.88);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+body[data-time-theme="night"] .auth-title { color: #e7ecf6; }
+body[data-time-theme="night"] .auth-tab { color: #9aa8bf; }
+body[data-time-theme="night"] .auth-tab.is-active { background: #2b3752; color: #9db9ff; }
+body[data-time-theme="night"] .auth-hint { color: #7c8aa2; }
+body[data-time-theme="night"] .related-pop-card { background: var(--c-surface); border-color: var(--c-border); }
 
 button { font-family: inherit; cursor: pointer; }
 
@@ -1040,4 +1169,154 @@ button { font-family: inherit; cursor: pointer; }
 .rv-filter-tab.active .rv-filter-n {
   background: rgba(255, 255, 255, 0.25);
   color: #fff;
+}
+
+/* ============ 底层环境光斑泡泡（js/app.js 创建 .ambient-bg，纯 CSS 动画） ============ */
+/* 仅用 transform / opacity 动画，保证手机端 60fps；pointer-events 关闭不拦触控 */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform, opacity;
+}
+.ambient-orb-1 {
+  top: -12vh;
+  left: -10vw;
+  width: 46vw;
+  height: 46vw;
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.30) 0%, rgba(147, 197, 253, 0) 70%);
+  animation: orb-a 17s ease-in-out infinite alternate;
+}
+.ambient-orb-2 {
+  bottom: -16vh;
+  right: -12vw;
+  width: 50vw;
+  height: 50vw;
+  background: radial-gradient(circle, rgba(153, 246, 228, 0.26) 0%, rgba(153, 246, 228, 0) 70%);
+  animation: orb-b 21s ease-in-out infinite alternate;
+}
+.ambient-orb-3 {
+  top: 30vh;
+  right: 18vw;
+  width: 34vw;
+  height: 34vw;
+  background: radial-gradient(circle, rgba(216, 180, 254, 0.22) 0%, rgba(216, 180, 254, 0) 70%);
+  animation: orb-c 25s ease-in-out infinite alternate;
+}
+/* 缓慢漂浮 + 呼吸（只动 transform / opacity） */
+@keyframes orb-a {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.75; }
+  to   { transform: translate3d(6vw, 8vh, 0) scale(1.12); opacity: 1; }
+}
+@keyframes orb-b {
+  from { transform: translate3d(0, 0, 0) scale(1.08); opacity: 1; }
+  to   { transform: translate3d(-7vw, -6vh, 0) scale(0.94); opacity: 0.7; }
+}
+@keyframes orb-c {
+  from { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0.65; }
+  to   { transform: translate3d(-4vw, 7vh, 0) scale(1.1); opacity: 0.95; }
+}
+
+/* ============ 轻量 UI 微动效（仅 transform / opacity） ============ */
+/* 按钮：悬停轻抬、按下微缩，弹起用回弹曲线 */
+.btn {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: scale(0.96); transition-duration: 0.1s; }
+
+/* 导航项：按下微缩回弹 */
+.nav-item {
+  transition: background 0.15s, color 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.nav-item:active { transform: scale(0.96); }
+
+/* 页面切换：内容区整体淡入上浮（每次 go() 重渲染自动重播） */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.main-content > * { animation: page-in 0.28s ease; }
+
+/* 弹窗出现：淡入 + 上浮弹跳 */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.overlay.is-open .modal { animation: pop-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.related-pop.is-open .related-pop-card { animation: pop-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.wm-card { animation: pop-in 0.24s ease; }
+
+/* 学习/复习切词：卡片切入动效（每次换词重渲染自动重播） */
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.quiz-card,
+.rv-card,
+.summary-card { animation: card-in 0.3s ease; }
+
+/* 答对反馈：选项柔和绿色光晕脉冲 + 答案区淡入 */
+@keyframes correct-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(31, 169, 122, 0.45); }
+  100% { box-shadow: 0 0 0 12px rgba(31, 169, 122, 0); }
+}
+.option-btn.is-correct { animation: correct-pulse 0.6s ease; }
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.answer-box { animation: fade-up 0.3s ease; }
+.rv-back { animation: fade-up 0.3s ease; }
+
+/* ============ 侧边栏底部主题切换小按钮 ============ */
+.theme-toggle {
+  margin-top: auto;
+  align-self: center;
+  border: 1px solid var(--c-border);
+  background: transparent;
+  color: var(--c-muted);
+  font-size: 12px;
+  border-radius: 999px;
+  padding: 5px 14px;
+  transition: color 0.15s, border-color 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.theme-toggle:hover { color: var(--c-primary); border-color: var(--c-primary); }
+.theme-toggle:active { transform: scale(0.94); }
+/* 手机端：底部导航栏内缩小为细行，不挤压导航项 */
+@media (max-width: 768px) {
+  .theme-toggle {
+    margin: 2px auto 4px;
+    padding: 3px 12px;
+    font-size: 11px;
+  }
+}
+
+/* ============ 减弱动效降级 ============ */
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb { animation: none; }
+  .main-content > *,
+  .quiz-card,
+  .rv-card,
+  .summary-card,
+  .wm-card,
+  .answer-box,
+  .rv-back,
+  .option-btn.is-correct,
+  .overlay.is-open .modal,
+  .related-pop.is-open .related-pop-card { animation: none; }
+  .btn,
+  .nav-item,
+  .theme-toggle { transition: none; }
+  .btn:hover,
+  .btn:active,
+  .nav-item:active,
+  .theme-toggle:active { transform: none; }
 }
