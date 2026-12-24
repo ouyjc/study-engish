@@ -1204,7 +1204,7 @@
     return card;
   }
 
-  function renderPage(container) {
+  function renderPage(container, isRefresh) {
     container.innerHTML = '';
     var total = totalWords(); /* 动态统计全部词书真实总词数 */
     Promise.all([App.storage.getUsers(), App.storage.getAllProgress()]).then(function (res) {
@@ -1216,7 +1216,9 @@
       container.appendChild(title);
 
       var handlers = {
-        refresh: function () { renderPage(container); }
+        /* 防递归：手动/回调触发的刷新都带 isRefresh=true，
+           不再重复触发下方后台自动同步，避免 renderPage→refresh→renderPage 死循环 */
+        refresh: function () { renderPage(container, true); }
       };
 
       /* 顶部小巧的「刷新进度」按钮：手动拉云端并静默重渲染卡片 */
@@ -1249,9 +1251,9 @@
 
       /* 本地缓存已秒渲染；后台再静默拉一次云端，有新数据则无感刷新卡片，
          确保实时看到朋友最新的背词和打卡进度 */
-      if (App.cloud && App.storage.syncFromCloud) {
+      if (!isRefresh && App.cloud && App.storage.syncFromCloud) {
         App.storage.syncFromCloud().then(function (changed) {
-          if (changed) handlers.refresh();
+          if (changed === true) handlers.refresh(); /* 仅首次进入且确有变化时刷新一次 */
         });
       }
     });
@@ -1305,7 +1307,7 @@
         }
         if (!window.confirm('确认用该备份覆盖当前全部账号与进度？\n（账号列表、已学词、SRS 复习档案、打卡记录都会被替换）')) return;
         App.storage.importBackup(data).then(function () {
-          rerender(container);
+          rerender(container, true);
           toast('备份导入成功，进度已恢复');
         });
       };
@@ -1327,7 +1329,7 @@
       if (!me) return;
       if (!window.confirm('确定清空当前登录账号的进度吗？\n只会清空该账号的已学词、SRS 复习记录和打卡状态，不影响其他账号和词库。')) return;
       App.storage.clearUser(me).then(function () {
-        rerender(container);
+        rerender(container, true);
         toast('当前账号进度已清空');
       });
     });
