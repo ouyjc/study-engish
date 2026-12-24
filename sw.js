@@ -9,7 +9,7 @@
      skipWaiting + clients.claim 让新 SW 立即接管，更新后无需手动刷新。
    约定：不使用 ES6 import/export。 */
 (function () {
-  var VERSION = 'v5'; // 改这里即可强制刷新全部缓存
+  var VERSION = 'v6'; // 改这里即可强制刷新全部缓存
   var CACHE_NAME = 'study-english-' + VERSION;
 
   /* 核心静态资源 + 词库数据（词库带 ?v=2，与 words.js ensureBooks 注入一致；
@@ -23,7 +23,7 @@
     'css/desktop.css?v=3',
     'css/mobile.css?v=5',
     'js/app.bundle.js?v=2',
-    'js/sky-theme.js?v=2',
+    'js/sky-theme.js?v=3',
     'js/lemma-map.js?v=2',
     'js/books/core.js?v=2',
     'js/books/daily.js?v=2',

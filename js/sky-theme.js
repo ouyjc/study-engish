@@ -3,10 +3,12 @@
    1. 注入 fixed 全屏底层容器 #sky-scene + 全屏低帧率 Canvas #sky-canvas；
    2. 按本地时间给 <body> 设 data-sky（morning/afternoon/evening/night），每 5 分钟检查；
    3. 右下角毛玻璃胶囊按钮：在「自动/清晨/午后/傍晚/深夜」间切换预览，localStorage 记忆。
-   渲染：纯本地 Canvas——非线性大气散射渐变 + 地平线薄雾、多层软云（受光/背光染色、
-   远近两层横移）、写实天体光晕、真实感星空/银河/流星/月亮、3 层空气透视远山。
+   渲染：纯本地 Canvas——非线性大气散射渐变 + 地平线薄雾、写实薄云（水平无缝平铺
+   2D FBM 分形噪声纹理，远近两层异速横移）、写实天体光晕、真实感星空/银河/流星/
+   月亮、3 层空气透视远山。
    性能：约 26fps 上限、页面切后台自动暂停、静态层（天空/远山/银河）离屏预渲染、
-   云精灵离屏预渲染，DPR 上限 1.5，保证手机端省电流畅。 */
+   云层为 320×120 低分辨率噪声画布（阶段切换时一次性生成，每帧仅 drawImage 放大），
+   DPR 上限 1.5，保证手机端省电流畅。 */
 (function () {
   'use strict';
 
@@ -27,28 +29,28 @@
     morning: {
       sky: [[0, [70, 108, 168]], [0.28, [122, 152, 200]], [0.55, [186, 178, 198]], [0.78, [238, 196, 170]], [1, [255, 216, 160]]],
       haze: [255, 222, 182, 0.34],
-      cloudLight: [255, 244, 224], cloudShadow: [214, 176, 190], cloudAlpha: 0.8,
+      cloud: { top: [236, 214, 214], bot: [255, 238, 214], light: [255, 248, 236], alpha: 0.30 },
       sun: { x: 0.18, y: 0.7, r: 0.055, core: [255, 250, 224], glow: [255, 208, 140], rays: true },
       mtn: [[201, 212, 234, 0.55], [147, 168, 204, 0.75], [92, 112, 153, 0.95]]
     },
     afternoon: {
       sky: [[0, [42, 118, 200]], [0.3, [86, 160, 224]], [0.58, [140, 198, 240]], [0.8, [198, 228, 250]], [1, [238, 248, 255]]],
       haze: [235, 245, 252, 0.28],
-      cloudLight: [255, 255, 255], cloudShadow: [188, 204, 218], cloudAlpha: 0.9,
+      cloud: { top: [208, 222, 238], bot: [255, 255, 255], light: [255, 255, 255], alpha: 0.35 },
       sun: { x: 0.72, y: 0.16, r: 0.05, core: [255, 255, 250], glow: [255, 244, 190], rays: false },
       mtn: [[207, 226, 240, 0.5], [143, 180, 212, 0.72], [79, 115, 150, 0.95]]
     },
     evening: {
       sky: [[0, [52, 42, 100]], [0.26, [112, 66, 128]], [0.52, [190, 92, 116]], [0.76, [240, 138, 90]], [1, [255, 196, 107]]],
       haze: [255, 170, 120, 0.3],
-      cloudLight: [255, 217, 168], cloudShadow: [176, 80, 110], cloudAlpha: 0.88,
+      cloud: { top: [104, 78, 116], bot: [255, 168, 108], light: [255, 206, 150], alpha: 0.33 },
       sun: { x: 0.8, y: 0.76, r: 0.06, core: [255, 236, 200], glow: [255, 140, 80], rays: false },
       mtn: [[138, 95, 134, 0.55], [92, 63, 110, 0.78], [46, 34, 71, 0.96]]
     },
     night: {
       sky: [[0, [2, 4, 10]], [0.3, [6, 11, 30]], [0.58, [11, 20, 48]], [0.8, [16, 28, 64]], [1, [26, 42, 85]]],
       haze: [40, 60, 110, 0.22],
-      cloudLight: [58, 74, 112], cloudShadow: [24, 33, 58], cloudAlpha: 0.35,
+      cloud: { top: [34, 44, 72], bot: [58, 74, 112], light: [86, 102, 140], alpha: 0.15 },
       moon: { x: 0.78, y: 0.2, r: 0.045 },
       mtn: [[20, 29, 58, 0.6], [12, 20, 40, 0.8], [5, 8, 15, 0.98]]
     }
@@ -79,7 +81,7 @@
   var currentPhase = null;
   var W = 0, H = 0, dpr = 1;
   var staticLayer = null;   /* 离屏：天空渐变+薄雾+银河+远山（阶段/尺寸变化时重建） */
-  var clouds = [];          /* 云精灵 + 位置/速度（远近两层） */
+  var cloudLayers = [];     /* 远近两层：FBM 噪声纹理画布 + 横移位置/速度/透明度 */
   var stars = [];           /* 星星（仅 night） */
   var shooting = null;      /* 流星状态 */
   var nextShootAt = 0;
@@ -149,65 +151,80 @@
     }
   }
 
-  /* 云精灵：多层柔和径向雾团，受光亮面在上、背光暗部在下 */
-  function puff(g, x, y, r, color, a) {
-    var gr = g.createRadialGradient(x, y - r * 0.3, r * 0.12, x, y, r);
-    gr.addColorStop(0, rgba(color, a));
-    gr.addColorStop(0.65, rgba(color, a * 0.55));
-    gr.addColorStop(1, rgba(color, 0));
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(x, y, r, 0, 6.2832);
-    g.fill();
-  }
-  function makeCloudSprite(scale, cfg) {
-    var w = Math.max(64, Math.round(340 * scale));
-    var h = Math.max(40, Math.round(150 * scale));
+  /* ---------- 写实薄云：水平无缝 2D FBM 分形噪声纹理 ----------
+     320×120 低分辨率离屏画布，4 层 FBM 值噪声（横向格点取模实现 periodic，
+     左右无缝衔接；y 向格点数减半 → 纹理约 3:1 横向拉伸，呈拉丝/卷云肌理）。
+     上下边缘 alpha 平滑渐隐（vertical feathering），不用 ctx.filter blur，
+     杜绝圆团光斑与矩形硬切边。阶段切换时一次性生成，渲染仅 drawImage 放大。 */
+  function makeCloudTexture(cfg, seed) {
+    var NW = 320, NH = 120, OCT = 4;
     var c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    c.width = NW; c.height = NH;
     var g = c.getContext('2d');
-    var n = 7 + Math.floor(Math.random() * 4);
-    var i, px, py, pr;
-    for (i = 0; i < n; i++) { /* 背光暗部（偏下） */
-      px = w * (0.14 + 0.72 * Math.random());
-      py = h * (0.52 + 0.2 * Math.random());
-      pr = h * (0.3 + 0.3 * Math.random());
-      puff(g, px, py + pr * 0.22, pr, cfg.cloudShadow, cfg.cloudAlpha * 0.7);
+    var img = g.createImageData(NW, NH);
+    var data = img.data;
+    var s = seed % 2147483647; if (s <= 0) s += 2147483646;
+    function rnd() { s = s * 16807 % 2147483647; return s / 2147483647; }
+    /* 预生成各倍频格点（x 向 periodic：格点数 4<<o，y 向减半实现 3:1 拉伸） */
+    var lat = [];
+    for (var o = 0; o < OCT; o++) {
+      var lw = 4 << o, lh = 2 << o, arr = new Float32Array(lw * lh);
+      for (var k = 0; k < arr.length; k++) arr[k] = rnd();
+      lat.push({ w: lw, h: lh, a: arr });
     }
-    for (i = 0; i < n; i++) { /* 受光亮面（偏上） */
-      px = w * (0.14 + 0.72 * Math.random());
-      py = h * (0.42 + 0.18 * Math.random());
-      pr = h * (0.28 + 0.3 * Math.random());
-      puff(g, px, py - pr * 0.16, pr, cfg.cloudLight, cfg.cloudAlpha);
+    function sample(o, u, v) {
+      var L = lat[o];
+      var x = u * L.w, y = v * (L.h - 1);
+      var xi = Math.floor(x), yi = Math.floor(y);
+      var x0 = ((xi % L.w) + L.w) % L.w, x1 = (x0 + 1) % L.w;
+      var y0 = yi, y1 = Math.min(yi + 1, L.h - 1);
+      var fx = x - xi, fy = y - yi;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      var a = L.a[y0 * L.w + x0], b = L.a[y0 * L.w + x1];
+      var d = L.a[y1 * L.w + x0], e = L.a[y1 * L.w + x1];
+      return a + (b - a) * fx + (d - a) * fy + (a - b - d + e) * fx * fy;
     }
+    var x, y, p, n, amp, t, yN, feather, br, bg, bb, alpha;
+    for (y = 0; y < NH; y++) {
+      yN = y / (NH - 1);
+      /* 上下边缘平滑渐隐到 alpha=0，避免矩形硬边 */
+      feather = Math.min(1, yN / 0.24) * Math.min(1, (1 - yN) / 0.24);
+      feather = feather * feather * (3 - 2 * feather);
+      for (x = 0; x < NW; x++) {
+        n = 0; amp = 0.5;
+        for (o = 0; o < OCT; o++) { n += amp * sample(o, x / NW, y / (NH - 1)); amp *= 0.5; }
+        n = n / 0.9375; /* 归一化到 ~[0,1] */
+        t = (n - 0.52) * 2.4; if (t < 0) t = 0; else if (t > 1) t = 1; /* 拉出丝状云体 */
+        t = t * t * (3 - 2 * t);
+        /* 颜色：顶部暗调 → 底部亮调（傍晚即暗紫灰→暖橘金），再按噪声混入受光亮色 */
+        br = cfg.top[0] + (cfg.bot[0] - cfg.top[0]) * yN;
+        bg = cfg.top[1] + (cfg.bot[1] - cfg.top[1]) * yN;
+        bb = cfg.top[2] + (cfg.bot[2] - cfg.top[2]) * yN;
+        p = (y * NW + x) * 4;
+        data[p]     = br + (cfg.light[0] - br) * t;
+        data[p + 1] = bg + (cfg.light[1] - bg) * t;
+        data[p + 2] = bb + (cfg.light[2] - bb) * t;
+        alpha = t * cfg.alpha * feather;
+        data[p + 3] = alpha * 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
     return c;
   }
   function buildClouds(phase) {
-    var cfg = PHASES[phase];
-    clouds = [];
-    var i, n;
-    n = phase === 'night' ? 3 : 5; /* 远层 */
-    for (i = 0; i < n; i++) {
-      var sc = 0.5 + Math.random() * 0.4;
-      clouds.push({
-        sprite: makeCloudSprite(sc, cfg),
-        x: Math.random() * W,
-        y: H * (0.06 + Math.random() * 0.3),
-        speed: 3 + Math.random() * 3, /* 远层慢 */
-        alpha: 0.55 + Math.random() * 0.25
-      });
-    }
-    n = phase === 'night' ? 2 : 4; /* 近层 */
-    for (i = 0; i < n; i++) {
-      var sc2 = 0.9 + Math.random() * 0.7;
-      clouds.push({
-        sprite: makeCloudSprite(sc2, cfg),
-        x: Math.random() * W,
-        y: H * (0.16 + Math.random() * 0.34),
-        speed: 7 + Math.random() * 5, /* 近层快 */
-        alpha: 0.8 + Math.random() * 0.2
-      });
-    }
+    var cfg = PHASES[phase].cloud;
+    cloudLayers = [];
+    /* 远近两层：不同种子纹理、不同速度与透明度；远层更淡、覆盖更矮 */
+    cloudLayers.push({
+      tex: makeCloudTexture(cfg, 1234567),
+      x: -Math.random() * W, speed: 3.2,
+      alpha: cfg.alpha * 0.7, h: H * 0.34
+    });
+    cloudLayers.push({
+      tex: makeCloudTexture(cfg, 7654321),
+      x: -Math.random() * W, speed: 7.5,
+      alpha: cfg.alpha, h: H * 0.46
+    });
   }
 
   function buildStars() {
@@ -347,15 +364,17 @@
     /* 天体 */
     if (cfg.sun) drawSun(ctx, cfg, t);
     if (cfg.moon) drawMoon(ctx, cfg, t);
-    /* 云：远近两层不同速度横移，出界回卷 */
-    var i, c, sw;
-    for (i = 0; i < clouds.length; i++) {
-      c = clouds[i];
-      c.x += c.speed * dt * 0.001 * 60 * 0.35;
-      sw = c.sprite.width;
-      if (c.x > W + 20) c.x = -sw - 20;
-      ctx.globalAlpha = c.alpha;
-      ctx.drawImage(c.sprite, c.x, c.y);
+    /* 云：远近两层 FBM 噪声纹理放大平铺到天空上半部，异速横移循环飘动。
+       每层仅两次 drawImage（本体 + 右侧回卷副本），开平滑放大保证无颗粒感 */
+    var i, L;
+    ctx.imageSmoothingEnabled = true;
+    for (i = 0; i < cloudLayers.length; i++) {
+      L = cloudLayers[i];
+      L.x -= L.speed * dt * 0.001 * 60 * 0.35;
+      if (L.x <= -W) L.x += W;
+      ctx.globalAlpha = L.alpha;
+      ctx.drawImage(L.tex, L.x, 0, W, L.h);
+      ctx.drawImage(L.tex, L.x + W, 0, W, L.h);
     }
     ctx.globalAlpha = 1;
     /* 星星：按色温/大小自然微闪烁 */
