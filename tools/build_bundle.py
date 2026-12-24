@@ -21,7 +21,9 @@ FALLBACK_ORDER = [
 def collect_order():
     html = HTML.read_text(encoding='utf-8')
     srcs = re.findall(r'<script src="(js/[^"?]+\.js)(?:\?[^"]*)?"></script>', html)
-    order = [s for s in srcs if s != 'js/app.bundle.js']
+    # index.html 现只引 app.bundle.js 与单独加载的 sky-theme.js，
+    # 二者都不进 bundle；解析不到核心脚本时回退到固定顺序
+    order = [s for s in srcs if s not in ('js/app.bundle.js', 'js/sky-theme.js')]
     return order if order else FALLBACK_ORDER
 
 
