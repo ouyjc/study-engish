@@ -6,7 +6,7 @@
   <title>英语学习工具</title>
   <link rel="stylesheet" href="css/base.css?v=9">
   <link rel="stylesheet" href="css/portal.css?v=8">
-  <link rel="stylesheet" href="css/sky-theme.css?v=1">
+  <link rel="stylesheet" href="css/sky-theme.css?v=2">
   <link rel="stylesheet" href="css/desktop.css?v=3" media="(min-width: 769px)">
   <link rel="stylesheet" href="css/mobile.css?v=5" media="(max-width: 768px)">
 </head>
@@ -22,7 +22,7 @@
   <!-- 首屏 14 个核心 JS 已合并为单文件（源文件保留在 js/ 下，改后运行
        python tools/build_bundle.py 重新生成） -->
   <script src="js/app.bundle.js?v=2"></script>
-  <script src="js/sky-theme.js?v=1"></script>
+  <script src="js/sky-theme.js?v=2"></script>
   <!-- 大体积词库/lemma-map（约 3MB）不再同步引入，
        首屏渲染后由 App.words.ensureBooks() 后台顺序加载（见 js/words.js） -->
   <script>
@@ -30,7 +30,7 @@
        不拦截 Supabase/有道/翻译 API 请求；版本号变更时自动清旧缓存 */
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js?v=4').catch(function () {});
+        navigator.serviceWorker.register('sw.js?v=5').catch(function () {});
       });
     }
   </script>
