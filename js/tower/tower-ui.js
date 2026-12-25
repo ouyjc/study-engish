@@ -23,6 +23,17 @@
   }
   function to(view) { S.view = view; render(root); }
 
+  /* 预载当前章节的其余怪物图，切换楼层零闪烁 */
+  function preloadChapter(ch) {
+    if (!ch) return;
+    var imgs = [];
+    if (ch.normal) ch.normal.forEach(function (n) { imgs.push(n.img); });
+    if (ch.fog) imgs.push(ch.fog.img);
+    if (ch.nemesis) imgs.push(ch.nemesis.img);
+    if (ch.boss) imgs.push(ch.boss.img);
+    imgs.forEach(function (src) { if (src) new Image().src = src; });
+  }
+
   function render(container) {
     root = container;
     container.innerHTML = '';
@@ -117,6 +128,12 @@
     var run = S.run;
     if (!run) { to('lobby'); return; }
 
+    /* 动态设置舞台背景图 */
+    if (run.chapter && run.chapter.bg) {
+      app.style.backgroundImage = 'url(' + run.chapter.bg + ')';
+      preloadChapter(run.chapter);
+    }
+
     var bar = h('div', 'tw-glass tw-statusbar');
     bar.appendChild(st('🏰 ' + num(run.floor + '/' + run.maxFloor)));
     bar.appendChild(st('❤️ ' + num(run.hp),
@@ -124,10 +141,6 @@
     if (run.shield > 0) bar.appendChild(st('🛡️ ' + num(run.shield)));
     if (run.combo > 1) bar.appendChild(st('🔥 ' + num(run.combo), 'tw-stat tw-combo-hot'));
     bar.appendChild(st('🪙 ' + num(run.gold)));
-    run.relics.forEach(function (id) {
-      for (var i = 0; i < D().RELICS.length; i++)
-        if (D().RELICS[i].id === id) bar.appendChild(st(D().RELICS[i].icon));
-    });
     bar.appendChild(st('', 'tw-spacer'));
     var mute = h('button', 'tw-iconbtn', A().isMuted() ? '🔇' : '🔊');
     mute.onclick = function () { A().setMuted(!A().isMuted()); render(root); };
@@ -137,24 +150,56 @@
     bar.appendChild(back);
     app.appendChild(bar);
 
+    /* 遗物栏：小徽章展示本局已获得的遗物图标 */
+    if (run.relics.length > 0) {
+      var relicbar = h('div', 'tw-relicbar');
+      run.relics.forEach(function (id) {
+        for (var i = 0; i < D().RELICS.length; i++) {
+          if (D().RELICS[i].id === id) {
+            var badge = h('span', 'tw-relic-badge', D().RELICS[i].icon);
+            badge.setAttribute('data-desc', D().RELICS[i].desc);
+            relicbar.appendChild(badge);
+            break;
+          }
+        }
+      });
+      app.appendChild(relicbar);
+    }
+
     var m = run.monster;
     var stage = h('div', 'tw-stage');
     if (m) {
       var card = h('div', 'tw-glass tw-monster');
       card.id = 'tw-mon';
+
+      /* 怪物立绘 <img> */
+      if (m.img) {
+        var img = h('img', 'tw-monster-img');
+        img.src = m.img;
+        img.alt = m.name;
+        if (m.type === 'fog') img.classList.add('tw-fog-glow');
+        if (m.type === 'nemesis') img.classList.add('tw-nemesis-glow');
+        card.appendChild(img);
+      }
+
       var head = h('div', 'tw-monster-head');
-      head.appendChild(h('span', 'tw-monster-icon', m.icon));
       head.appendChild(h('span', 'tw-monster-name', m.name));
       head.appendChild(h('span', 'tw-badge tw-badge-' + m.type, BADGE[m.type]));
       card.appendChild(head);
+
+      /* 怪物意图标签（如 ⚔️ 攻击 1） */
+      var intent = h('div', 'tw-monster-intent', '⚔️ 攻击 1');
+      card.appendChild(intent);
+
       var hpbar = h('div', 'tw-hpbar');
       var fill = h('div', 'tw-hpbar-fill');
       fill.style.width = (m.hp / m.maxHp * 100) + '%';
       hpbar.appendChild(fill);
       card.appendChild(hpbar);
+
       var blind = m.blind && !m.dispersed;
       if (blind) {
-        card.appendChild(h('div', 'tw-fogmask', '🌫️ 迷雾遮罩 · 盲听'));
+        card.appendChild(h('div', 'tw-fogmask', '🌫️ 迷雾笼罩 · 听音辨词'));
       } else {
         card.appendChild(h('div', 'tw-word', m.question.word));
         if (m.question.phonetic) card.appendChild(h('div', 'tw-phonetic', m.question.phonetic));
@@ -165,7 +210,18 @@
       btns.appendChild(sp);
       if (blind) {
         var dp = h('button', 'tw-dispelbtn', '✨ 驱散迷雾');
-        dp.onclick = function () { if (run.disperse()) { A().play('reward'); render(root); } };
+        dp.onclick = function () {
+          if (run.disperse()) {
+            A().play('reward');
+            var mask = card.querySelector('.tw-fogmask');
+            if (mask) {
+              mask.classList.add('tw-fadeout');
+              setTimeout(function () { render(root); }, 300);
+            } else {
+              render(root);
+            }
+          }
+        };
         btns.appendChild(dp);
       }
       card.appendChild(btns);
@@ -203,7 +259,7 @@
       var mon = app.querySelector('#tw-mon');
       if (mon) mon.classList.add('tw-hit');
       if (res.crit) {
-        var f = h('div', 'tw-critfloat', '暴击 -' + res.damage);
+        var f = h('div', 'tw-critfloat' + (res.damage > 3 ? ' tw-crit-red' : ''), '暴击 -' + res.damage);
         app.appendChild(f);
         setTimeout(function () { f.remove(); }, 900);
       }
