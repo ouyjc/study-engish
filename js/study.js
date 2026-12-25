@@ -37,6 +37,7 @@
   }
 
   function render(container) {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     var user = App.storage.getLogin();
     var title = el('h1', 'page-title', '背单词');
     container.appendChild(title);
@@ -431,6 +432,7 @@
 
     /* 初始化：拉取已学词后进入配置页 */
     App.storage.getUser(user).then(function (u) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       state.learned = (u && u.learnedWords) || [];
       renderSetup();
     });

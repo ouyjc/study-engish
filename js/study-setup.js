@@ -67,7 +67,11 @@
         lb.appendChild(el('p', null, '词库加载中…'));
         container.appendChild(lb);
         if (App.words.ensureBooks) {
-          App.words.ensureBooks().then(function () { render(opts); });
+          var seq = App._renderSeq; /* 竞态快照：回调重绘前必须比对 */
+          App.words.ensureBooks().then(function () {
+            if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
+            render(opts);
+          });
         }
       }
       return;

@@ -202,8 +202,10 @@
     var user = null;
     try { user = App.storage.getLogin(); } catch (e) { user = null; }
     if (user && App.srs && App.srs.getDueWords) {
+      var seq = App._renderSeq; /* 竞态快照：回调操作 DOM 前必须比对 */
       try {
         App.srs.getDueWords().then(function (list) {
+          if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
           if (!list || !list.length) return;
           PORTAL_BUBBLES.forEach(function (b, i) {
             if (!b.showDueBadge) return;

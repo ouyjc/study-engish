@@ -142,15 +142,19 @@
   }
 
   function renderPage(container, isRefresh) {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     container.innerHTML = '';
     var total = totalWords(); /* 动态统计全部词书真实总词数 */
     Promise.all([App.storage.getUsers(), App.storage.getAllProgress()]).then(function (res) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       var users = res[0];
       var progressMap = res[1];
+      /* 先组装到 DocumentFragment，验证 seq 后一次性挂入，杜绝两页 DOM 拼接 */
+      var frag = document.createDocumentFragment();
       var title = document.createElement('h1');
       title.className = 'page-title';
       title.textContent = '进度看板';
-      container.appendChild(title);
+      frag.appendChild(title);
 
       var handlers = {
         /* 防递归：手动/回调触发的刷新都带 isRefresh=true，
@@ -170,11 +174,11 @@
           toast('已同步云端最新进度');
         });
       });
-      container.appendChild(refreshBtn);
+      frag.appendChild(refreshBtn);
 
       if (!users.length) {
         /* 0 个账号：清爽空状态 + 注册入口 */
-        container.appendChild(buildEmptyState());
+        frag.appendChild(buildEmptyState());
       } else {
         var row = document.createElement('div');
         row.className = 'cards-row';
@@ -182,14 +186,20 @@
           var p = progressMap[u.id] || { learnedWords: [], checkedIn: false };
           row.appendChild(buildCard(u, p, handlers, total));
         });
-        container.appendChild(row);
+        frag.appendChild(row);
       }
-      container.appendChild(buildDataManage(renderPage, container));
+      frag.appendChild(buildDataManage(renderPage, container));
+
+      /* 验证 seq 后一次性挂入，避免与在途的旧渲染拼接出双份卡片 */
+      if (seq !== App._renderSeq) return;
+      container.innerHTML = '';
+      container.appendChild(frag);
 
       /* 本地缓存已秒渲染；后台再静默拉一次云端，有新数据则无感刷新卡片，
          确保实时看到朋友最新的背词和打卡进度 */
       if (!isRefresh && App.cloud && App.storage.syncFromCloud) {
         App.storage.syncFromCloud().then(function (changed) {
+          if (seq !== App._renderSeq) return;
           if (changed === true) handlers.refresh(); /* 仅首次进入且确有变化时刷新一次 */
         });
       }

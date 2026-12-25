@@ -611,6 +611,11 @@
   var pages = {};
   var order = [];
 
+  /* 全局渲染版本号：每次切换页面递增。各页异步回调在操作 DOM 前对比
+     自己的快照 seq 与 App._renderSeq，不一致即丢弃，杜绝快速点击导航
+     导致的旧回调覆盖新页面 / 同页重复叠加渲染。 */
+  App._renderSeq = 0;
+
   App.pages = {
     /* 路由别名：原 home 页映射为 progress，导航名称显示为「进度对比」 */
     aliases: {
@@ -640,14 +645,15 @@
     go: function (id) {
       var page = pages[id];
       if (!page) return;
+      App._renderSeq++; /* 递增版本号：让所有在途异步回调立即失效 */
       App.pages.current = id;
       var shell = document.querySelector('.shell');
       if (shell) shell.classList.toggle('is-portal', id === 'portal');
       document.body.classList.toggle('is-portal', id === 'portal');
       var main = document.getElementById('main-content');
-      main.innerHTML = '';
+      main.innerHTML = ''; /* 立即清空内容区，防止旧页 DOM 残留叠层 */
+      App.pages.highlight(id); /* 先同步高亮导航，再渲染，避免停留在旧 tab */
       page.render(main);
-      App.pages.highlight(id);
     },
 
     highlight: function (id) {
@@ -1205,15 +1211,19 @@
   }
 
   function renderPage(container, isRefresh) {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     container.innerHTML = '';
     var total = totalWords(); /* 动态统计全部词书真实总词数 */
     Promise.all([App.storage.getUsers(), App.storage.getAllProgress()]).then(function (res) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       var users = res[0];
       var progressMap = res[1];
+      /* 先组装到 DocumentFragment，验证 seq 后一次性挂入，杜绝两页 DOM 拼接 */
+      var frag = document.createDocumentFragment();
       var title = document.createElement('h1');
       title.className = 'page-title';
       title.textContent = '进度看板';
-      container.appendChild(title);
+      frag.appendChild(title);
 
       var handlers = {
         /* 防递归：手动/回调触发的刷新都带 isRefresh=true，
@@ -1233,11 +1243,11 @@
           toast('已同步云端最新进度');
         });
       });
-      container.appendChild(refreshBtn);
+      frag.appendChild(refreshBtn);
 
       if (!users.length) {
         /* 0 个账号：清爽空状态 + 注册入口 */
-        container.appendChild(buildEmptyState());
+        frag.appendChild(buildEmptyState());
       } else {
         var row = document.createElement('div');
         row.className = 'cards-row';
@@ -1245,14 +1255,20 @@
           var p = progressMap[u.id] || { learnedWords: [], checkedIn: false };
           row.appendChild(buildCard(u, p, handlers, total));
         });
-        container.appendChild(row);
+        frag.appendChild(row);
       }
-      container.appendChild(buildDataManage(renderPage, container));
+      frag.appendChild(buildDataManage(renderPage, container));
+
+      /* 验证 seq 后一次性挂入，避免与在途的旧渲染拼接出双份卡片 */
+      if (seq !== App._renderSeq) return;
+      container.innerHTML = '';
+      container.appendChild(frag);
 
       /* 本地缓存已秒渲染；后台再静默拉一次云端，有新数据则无感刷新卡片，
          确保实时看到朋友最新的背词和打卡进度 */
       if (!isRefresh && App.cloud && App.storage.syncFromCloud) {
         App.storage.syncFromCloud().then(function (changed) {
+          if (seq !== App._renderSeq) return;
           if (changed === true) handlers.refresh(); /* 仅首次进入且确有变化时刷新一次 */
         });
       }
@@ -2547,8 +2563,10 @@
     var user = null;
     try { user = App.storage.getLogin(); } catch (e) { user = null; }
     if (user && App.srs && App.srs.getDueWords) {
+      var seq = App._renderSeq; /* 竞态快照：回调操作 DOM 前必须比对 */
       try {
         App.srs.getDueWords().then(function (list) {
+          if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
           if (!list || !list.length) return;
           PORTAL_BUBBLES.forEach(function (b, i) {
             if (!b.showDueBadge) return;
@@ -2842,7 +2860,9 @@
   }
 
   function startRandom() {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     App.srs.getAllLearnedWords(null, state.filter).then(function (all) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       if (!all.length) { showDone(); return; }
       var pool = all.slice();
       for (var i = pool.length - 1; i > 0; i--) {
@@ -2946,6 +2966,7 @@
 
   /* 加载概览数据 + 初始队列；统计 / 预报图 / 闪卡队列均跟随当前筛选标签 */
   function load() {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     var filter = state.filter;
     Promise.all([
       App.srs.getDueWords(null, filter),
@@ -2954,6 +2975,7 @@
       loadRecords(),
       App.srs.getDueCounts()
     ]).then(function (rs) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       var due = rs[0], stats = rs[1], mastered = rs[2], recs = rs[3], counts = rs[4];
       state.recs = recs;
       var dueEl = document.getElementById('rv-due');
@@ -3082,7 +3104,11 @@
         lb.appendChild(el('p', null, '词库加载中…'));
         container.appendChild(lb);
         if (App.words.ensureBooks) {
-          App.words.ensureBooks().then(function () { render(opts); });
+          var seq = App._renderSeq; /* 竞态快照：回调重绘前必须比对 */
+          App.words.ensureBooks().then(function () {
+            if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
+            render(opts);
+          });
         }
       }
       return;
@@ -3318,6 +3344,7 @@
   }
 
   function render(container) {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     var user = App.storage.getLogin();
     var title = el('h1', 'page-title', '背单词');
     container.appendChild(title);
@@ -3712,6 +3739,7 @@
 
     /* 初始化：拉取已学词后进入配置页 */
     App.storage.getUser(user).then(function (u) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       state.learned = (u && u.learnedWords) || [];
       renderSetup();
     });

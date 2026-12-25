@@ -252,7 +252,9 @@
   }
 
   function startRandom() {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     App.srs.getAllLearnedWords(null, state.filter).then(function (all) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       if (!all.length) { showDone(); return; }
       var pool = all.slice();
       for (var i = pool.length - 1; i > 0; i--) {
@@ -356,6 +358,7 @@
 
   /* 加载概览数据 + 初始队列；统计 / 预报图 / 闪卡队列均跟随当前筛选标签 */
   function load() {
+    var seq = App._renderSeq; /* 竞态快照：异步回调操作 DOM 前必须比对 */
     var filter = state.filter;
     Promise.all([
       App.srs.getDueWords(null, filter),
@@ -364,6 +367,7 @@
       loadRecords(),
       App.srs.getDueCounts()
     ]).then(function (rs) {
+      if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
       var due = rs[0], stats = rs[1], mastered = rs[2], recs = rs[3], counts = rs[4];
       state.recs = recs;
       var dueEl = document.getElementById('rv-due');

@@ -6,6 +6,11 @@
   var pages = {};
   var order = [];
 
+  /* 全局渲染版本号：每次切换页面递增。各页异步回调在操作 DOM 前对比
+     自己的快照 seq 与 App._renderSeq，不一致即丢弃，杜绝快速点击导航
+     导致的旧回调覆盖新页面 / 同页重复叠加渲染。 */
+  App._renderSeq = 0;
+
   App.pages = {
     /* 路由别名：原 home 页映射为 progress，导航名称显示为「进度对比」 */
     aliases: {
@@ -35,14 +40,15 @@
     go: function (id) {
       var page = pages[id];
       if (!page) return;
+      App._renderSeq++; /* 递增版本号：让所有在途异步回调立即失效 */
       App.pages.current = id;
       var shell = document.querySelector('.shell');
       if (shell) shell.classList.toggle('is-portal', id === 'portal');
       document.body.classList.toggle('is-portal', id === 'portal');
       var main = document.getElementById('main-content');
-      main.innerHTML = '';
+      main.innerHTML = ''; /* 立即清空内容区，防止旧页 DOM 残留叠层 */
+      App.pages.highlight(id); /* 先同步高亮导航，再渲染，避免停留在旧 tab */
       page.render(main);
-      App.pages.highlight(id);
     },
 
     highlight: function (id) {
