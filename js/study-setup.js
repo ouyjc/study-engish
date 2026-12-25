@@ -58,56 +58,51 @@
   function render(opts) {
     var container = opts.container;
     var book = findBook(opts.bookId);
-    if (!book) {
-      /* 词库尚未加载完（首屏后台加载中）：轻量「加载中」提示，
-         加载完成后自动重绘本页 */
-      if (!(App.words.books || []).length) {
-        container.innerHTML = '';
-        var lb = el('div', 'card placeholder-card');
-        lb.appendChild(el('p', null, '词库加载中…'));
-        container.appendChild(lb);
-        if (App.words.ensureBooks) {
-          var seq = App._renderSeq; /* 竞态快照：回调重绘前必须比对 */
-          App.words.ensureBooks().then(function () {
-            if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
-            render(opts);
-          });
-        }
-      }
-      return;
-    }
 
     /* 抽屉 UI 状态（drawerOpen/filter/search/page）跨 render 保留，
        否则每次重绘都会被重置，导致抽屉打不开、过滤失效 */
     container.innerHTML = '';
 
-    /* ---------- 词书切换标签 ---------- */
+    /* ---------- 词书切换标签 ----------
+       用静态注册表 BOOK_META 即时渲染，无需等词库下载完，秒出书列表 */
+    var metas = App.words.BOOK_META || [];
     var tabs = el('div', 'book-tabs');
-    (App.words.books || []).forEach(function (b) {
-      var t = el('button', 'book-tab' + (b.id === book.id ? ' is-active' : ''), b.name);
-      t.addEventListener('click', function () { opts.onBookChange(b.id); });
+    metas.forEach(function (m) {
+      var t = el('button', 'book-tab' + (m.id === opts.bookId ? ' is-active' : ''), m.name);
+      t.addEventListener('click', function () { opts.onBookChange(m.id); });
       tabs.appendChild(t);
     });
     container.appendChild(tabs);
 
-    /* ---------- 当前词书进度卡 ---------- */
-    var total = book.words.length;
-    var learnedCount = 0;
-    book.words.forEach(function (w) { if (isLearned(opts.learned, w)) learnedCount++; });
-    var remain = total - learnedCount;
-
+    /* ---------- 当前词书进度卡 ----------
+       词书尚未下载完时先显示占位，ensureBook 完成后静默重绘真实数字 */
+    var meta = null;
+    for (var mi = 0; mi < metas.length; mi++) {
+      if (metas[mi].id === opts.bookId) { meta = metas[mi]; break; }
+    }
     var card = el('div', 'card setup-progress-card');
-    card.appendChild(el('h2', 'setup-progress-title', '当前词书：' + book.name));
-    var bar = document.createElement('progress');
-    bar.className = 'setup-progress-bar';
-    bar.max = total;
-    bar.value = learnedCount;
-    card.appendChild(bar);
-    var stats = el('div', 'setup-progress-stats');
-    stats.appendChild(el('span', 'setup-stat', '已掌握 ' + learnedCount));
-    stats.appendChild(el('span', 'setup-stat', '总数 ' + total));
-    stats.appendChild(el('span', 'setup-stat', '剩余 ' + remain));
-    card.appendChild(stats);
+    card.appendChild(el('h2', 'setup-progress-title',
+      '当前词书：' + (book ? book.name : (meta ? meta.name : opts.bookId))));
+    if (book) {
+      var total = book.words.length;
+      var learnedCount = 0;
+      book.words.forEach(function (w) { if (isLearned(opts.learned, w)) learnedCount++; });
+      var remain = total - learnedCount;
+      var bar = document.createElement('progress');
+      bar.className = 'setup-progress-bar';
+      bar.max = total;
+      bar.value = learnedCount;
+      card.appendChild(bar);
+      var stats = el('div', 'setup-progress-stats');
+      stats.appendChild(el('span', 'setup-stat', '已掌握 ' + learnedCount));
+      stats.appendChild(el('span', 'setup-stat', '总数 ' + total));
+      stats.appendChild(el('span', 'setup-stat', '剩余 ' + remain));
+      card.appendChild(stats);
+    } else {
+      var stats0 = el('div', 'setup-progress-stats');
+      stats0.appendChild(el('span', 'setup-stat', '总数 —'));
+      card.appendChild(stats0);
+    }
     container.appendChild(card);
 
     /* ---------- 每轮词数选择 ---------- */
@@ -124,8 +119,14 @@
     container.appendChild(picker);
 
     /* ---------- 开始学习 ---------- */
-    var start = el('button', 'btn btn-primary study-start', '开始学习');
+    var start = el('button', 'btn btn-primary study-start', book ? '开始学习' : '词书加载中…');
+    if (!book) start.disabled = true;
     start.addEventListener('click', function () {
+      if (!book) {
+        /* 词书还在下载：加载完自动重绘本页即可点击 */
+        if (App.words.ensureBook) App.words.ensureBook(opts.bookId).then(function () { render(opts); });
+        return;
+      }
       var picked = book.words.filter(function (w) { return opts.selected[w.word]; });
       if (!picked.length) {
         /* 未手动勾选：默认从当前词书的未背单词中自动抽取 */
@@ -135,6 +136,18 @@
       opts.onStart(picked);
     });
     container.appendChild(start);
+
+    if (!book) {
+      /* 只后台静默加载这 1 本词书（不阻塞页面），完成后重绘真实数字 */
+      if (App.words.ensureBook) {
+        var seq = App._renderSeq; /* 竞态快照：回调重绘前必须比对 */
+        App.words.ensureBook(opts.bookId).then(function () {
+          if (seq !== App._renderSeq) return; /* 页面已切走/重渲，丢弃本次结果 */
+          render(opts);
+        });
+      }
+      return;
+    }
 
     /* ---------- 自定义选词折叠抽屉（默认收起） ---------- */
     var toggle = el('button', 'btn btn-ghost setup-drawer-toggle',

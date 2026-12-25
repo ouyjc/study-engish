@@ -1,20 +1,21 @@
-/* ===== sw.js：极简 Service Worker，缓存词库/例句与核心静态资源 =====
-   策略（Stale-While-Revalidate，缓存优先 + 后台静默更新）：
-   - install：预缓存核心静态资源 + 全部词库/lemma-map（约 3MB），
-     单个失败不阻塞整体（循环逐个 catch）；
-   - fetch：仅拦截同源 GET；命中缓存则立即返回（秒开），同时后台异步
-     fetch 网络并静默写回缓存（绝不死等网络）；未命中才走网络并写入缓存；
-     Supabase / 有道发音 / mymemory 翻译等 API 请求一律放行不缓存；
-   - activate：删除旧版本缓存（缓存名含 VERSION，改版本号即自动清旧）；
-     skipWaiting + clients.claim 让新 SW 立即接管，更新后无需手动刷新。
+/* ===== sw.js：双缓存桶 Service Worker（代码与词库分离） =====
+   两个独立缓存桶：
+   - STATIC_CACHE：HTML/CSS/核心 JS（界面或 Bug 修复时只递增此版本号）；
+   - BOOKS_CACHE = 'vocab-books-v1'：专存 /js/books/ 词书与 /js/lemma-map.js。
+   策略：
+   - install：分别预缓存静态资源与词库，单个失败不阻塞整体；
+   - fetch：词库请求纯 Cache-First（命中直接返回，绝不发后台网络重下），
+     未命中才走网络并存入 BOOKS_CACHE；静态资源走 Stale-While-Revalidate；
+   - activate：只删旧版 STATIC_CACHE，明确保留 BOOKS_CACHE——以后改界面时
+     手机本地已缓存的约 3MB 词库绝不会被清空重下；
+   - skipWaiting + clients.claim 让新 SW 立即接管。
    约定：不使用 ES6 import/export。 */
 (function () {
-  var VERSION = 'v10'; // 改这里即可强制刷新全部缓存
-  var CACHE_NAME = 'study-english-' + VERSION;
+  var STATIC_CACHE = 'study-english-v11'; // 改界面/修 Bug 时递增这里
+  var BOOKS_CACHE = 'vocab-books-v1';     // 词库专用桶，保持不变直到词库结构变化
 
-  /* 核心静态资源 + 词库数据（词库带 ?v=2，与 words.js ensureBooks 注入一致；
-     首屏 14 个 JS 已合并为 js/app.bundle.js，只预缓存合并文件） */
-  var PRECACHE = [
+  /* 核心静态资源（不含词库；词库单独进 BOOKS_CACHE） */
+  var STATIC_PRECACHE = [
     './',
     'index.html',
     'css/base.css?v=9',
@@ -22,8 +23,12 @@
     'css/sky-theme.css?v=3',
     'css/desktop.css?v=3',
     'css/mobile.css?v=5',
-    'js/app.bundle.js?v=5',
-    'js/sky-theme.js?v=4',
+    'js/app.bundle.js?v=6',
+    'js/sky-theme.js?v=4'
+  ];
+
+  /* 词库数据（约 3MB），带 ?v=2 与 words.js 注入一致 */
+  var BOOKS_PRECACHE = [
     'js/lemma-map.js?v=2',
     'js/books/core.js?v=2',
     'js/books/daily.js?v=2',
@@ -36,14 +41,26 @@
   /* 不缓存的外部 API 域名（Supabase 云端 / 有道发音 / mymemory 翻译） */
   var SKIP_HOSTS = ['supabase.co', 'dict.youdao.com', 'mymemory.translated.net'];
 
+  /* 判断请求是否属于词库桶：/js/books/ 下任意文件或 /js/lemma-map.js */
+  function isBooksReq(pathname) {
+    return pathname.indexOf('/js/books/') !== -1 ||
+           /\/js\/lemma-map\.js$/.test(pathname);
+  }
+
   self.addEventListener('install', function (e) {
     e.waitUntil(
-      caches.open(CACHE_NAME).then(function (cache) {
-        var tasks = PRECACHE.map(function (url) {
-          return cache.add(url).catch(function () { /* 单个失败不阻塞 */ });
-        });
-        return Promise.all(tasks);
-      }).then(function () { return self.skipWaiting(); })
+      Promise.all([
+        caches.open(STATIC_CACHE).then(function (cache) {
+          return Promise.all(STATIC_PRECACHE.map(function (url) {
+            return cache.add(url).catch(function () { /* 单个失败不阻塞 */ });
+          }));
+        }),
+        caches.open(BOOKS_CACHE).then(function (cache) {
+          return Promise.all(BOOKS_PRECACHE.map(function (url) {
+            return cache.add(url).catch(function () { /* 单个失败不阻塞 */ });
+          }));
+        })
+      ]).then(function () { return self.skipWaiting(); })
     );
   });
 
@@ -51,7 +68,8 @@
     e.waitUntil(
       caches.keys().then(function (keys) {
         return Promise.all(keys.map(function (k) {
-          if (k !== CACHE_NAME) return caches.delete(k);
+          /* 明确保留 BOOKS_CACHE：只清旧版静态缓存，词库永不重下 */
+          if (k !== STATIC_CACHE && k !== BOOKS_CACHE) return caches.delete(k);
         }));
       }).then(function () { return self.clients.claim(); })
     );
@@ -68,14 +86,33 @@
       }
       return; // 其他外链也不拦截
     }
-    /* 同源 GET：Stale-While-Revalidate——缓存命中立即返回（秒开），
+
+    /* 词库请求：纯 Cache-First——命中缓存直接返回，绝不再发后台网络请求重下；
+       未命中才走网络并写入 BOOKS_CACHE */
+    if (isBooksReq(url.pathname)) {
+      e.respondWith(
+        caches.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && res.ok) {
+              var copy = res.clone();
+              caches.open(BOOKS_CACHE).then(function (cache) { cache.put(req, copy); });
+            }
+            return res;
+          });
+        })
+      );
+      return;
+    }
+
+    /* 静态资源：Stale-While-Revalidate——缓存命中立即返回（秒开），
        同时后台静默 fetch 网络更新缓存；未命中才走网络并写入缓存。 */
     e.respondWith(
       caches.match(req).then(function (hit) {
         var network = fetch(req).then(function (res) {
           if (res && res.ok) {
             var copy = res.clone();
-            caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+            caches.open(STATIC_CACHE).then(function (cache) { cache.put(req, copy); });
           }
           return res;
         }).catch(function () { return hit; }); // 离线且网络失败时兜底用旧缓存

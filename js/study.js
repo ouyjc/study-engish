@@ -52,20 +52,13 @@
       return;
     }
 
-    /* 词库尚未加载完（首屏后台加载中）：显示轻量提示，加载完成后重进本页 */
-    if (!App.words.books.length) {
-      var lb = el('div', 'card placeholder-card');
-      lb.appendChild(el('p', null, '词库加载中…'));
-      container.appendChild(lb);
-      if (App.words.ensureBooks) {
-        App.words.ensureBooks().then(function () { App.pages.go('study'); });
-      }
-      return;
-    }
+    /* 词库后台加载：不阻塞本页渲染。全量词书 + lemma-map 并行慢慢下，
+       当前选中的那本由 renderSetup 里 ensureBook 优先单独加载（秒进） */
+    if (App.words.ensureBooks) App.words.ensureBooks();
 
     /* ---------- 会话状态 ---------- */
     var state = {
-      bookId: App.words.books[0].id,
+      bookId: App.words.books[0] ? App.words.books[0].id : 'core',
       selected: {},          // word -> true
       perRound: 10,
       queue: [],             // [{ w: wordObj, stage: 0|1|2 }]
@@ -90,6 +83,8 @@
 
     /* ============ 视图 1：选词配置页（由 study-setup.js 渲染） ============ */
     function renderSetup() {
+      /* 优先单独加载当前词书（去重，已加载则立即返回），其余留后台 */
+      if (App.words.ensureBook) App.words.ensureBook(state.bookId);
       App.studySetup.render({
         container: body,
         bookId: state.bookId,
@@ -99,15 +94,21 @@
         onBookChange: function (id) {
           state.bookId = id;
           state.selected = {};
+          if (App.words.ensureBook) App.words.ensureBook(id); // 切书即预载该书
           renderSetup();
         },
         onPerRound: function (n) { state.perRound = n; },
         onStart: function (picked) {
-          picked = shuffle(picked).slice(0, state.perRound);
-          state.queue = picked.map(function (w) { return { w: w, stage: 0 }; });
-          state.firstPass = 0;
-          state.missed = [];
-          renderQuiz();
+          var begin = function () {
+            picked = shuffle(picked).slice(0, state.perRound);
+            state.queue = picked.map(function (w) { return { w: w, stage: 0 }; });
+            state.firstPass = 0;
+            state.missed = [];
+            renderQuiz();
+          };
+          /* 开背前确保该书已加载（通常已就绪，立即 resolve）再出题 */
+          if (App.words.ensureBook) App.words.ensureBook(state.bookId).then(begin);
+          else begin();
         }
       });
     }

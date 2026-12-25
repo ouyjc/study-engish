@@ -144,45 +144,68 @@
     return out;
   }
 
-  /* ===== 词库/lemma-map 非阻塞异步加载 =====
-     index.html 不再同步引入这些大文件（合计约 3MB），改为首屏渲染后
-     由 App.words.ensureBooks() 逐个注入 script 加载（顺序加载避免抢带宽）。
-     返回 Promise，加载完成（或全部尝试完毕）后 resolve，可重复调用。 */
-  var BOOK_FILES = [
-    'js/lemma-map.js',
-    'js/books/core.js',
-    'js/books/daily.js',
-    'js/books/scene.js',
-    'js/books/advanced_spoken.js',
-    'js/books/reading.js',
-    'js/books/slang.js'
-  ];
-  var booksLoading = null;
+  /* ===== 词库/lemma-map 非阻塞异步加载（单本按需 + 全量并行） =====
+     index.html 不再同步引入这些大文件（合计约 3MB）。
+     - ensureBook(bookId)：只单独加载指定 1 本词书的 JS（去重防重复插入），
+       选书页/开背时调用，通常只需几百 KB 即可秒进；
+     - ensureBooks()：全量加载（含 lemma-map），改为 Promise.all 并行，
+       大幅压缩总耗时；两者共用 loadScript 去重，不会重复下载。 */
+  var LEMMA_FILE = 'js/lemma-map.js';
 
+  /* 静态词书注册表：选书页无需等词库下载即可即时渲染书列表 */
+  var BOOK_META = [
+    { id: 'core', name: '核心高频', file: 'js/books/core.js' },
+    { id: 'daily', name: '日常交流', file: 'js/books/daily.js' },
+    { id: 'scene', name: '高频生活场景词', file: 'js/books/scene.js' },
+    { id: 'advanced_spoken', name: '进阶口语表达', file: 'js/books/advanced_spoken.js' },
+    { id: 'reading', name: '拓展与书面词', file: 'js/books/reading.js' },
+    { id: 'slang', name: '俚语与粗口', file: 'js/books/slang.js' }
+  ];
+  var BOOK_FILES = [LEMMA_FILE];
+  for (var bi = 0; bi < BOOK_META.length; bi++) BOOK_FILES.push(BOOK_META[bi].file);
+
+  /* 按 src 去重的 script 注入：同一文件只插一次，重复调用共享同一 Promise */
+  var scriptLoading = {};
+  function loadScript(src) {
+    if (scriptLoading[src]) return scriptLoading[src];
+    scriptLoading[src] = new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { resolve(true); };
+      s.onerror = function () { resolve(false); }; // 失败不抛错，调用方自行兜底
+      document.head.appendChild(s);
+    });
+    return scriptLoading[src];
+  }
+
+  /* 只加载指定 1 本词书；已注册过则立即 resolve */
+  function ensureBook(bookId) {
+    if (index[bookId]) return Promise.resolve(true);
+    for (var i = 0; i < BOOK_META.length; i++) {
+      if (BOOK_META[i].id === bookId) return loadScript(BOOK_META[i].file + '?v=2');
+    }
+    return Promise.resolve(false);
+  }
+
+  /* 全量加载：并行 Promise.all（原来是逐个顺序加载） */
+  var booksLoading = null;
   function ensureBooks() {
     if (booksLoading) return booksLoading;
-    booksLoading = new Promise(function (resolve) {
-      var i = 0;
-      function next() {
-        if (i >= BOOK_FILES.length) { resolve(); return; }
-        var s = document.createElement('script');
-        s.src = BOOK_FILES[i++] + '?v=2';
-        s.onload = next;
-        s.onerror = next; // 单个失败不阻塞后续
-        document.head.appendChild(s);
-      }
-      next();
-    });
+    booksLoading = Promise.all(BOOK_FILES.map(function (f) {
+      return loadScript(f + '?v=2');
+    })).then(function () { return true; });
     return booksLoading;
   }
 
   App.words = {
     books: books, // 与 getBooks() 同一数组引用，兼容旧写法
+    BOOK_META: BOOK_META, // 静态书列表（id/name/file），选书页即时渲染用
     registerBook: registerBook,
     getBooks: getBooks,
     getBook: getBook,
     findWord: findWord,
     searchWords: searchWords,
+    ensureBook: ensureBook,
     ensureBooks: ensureBooks
   };
 })();
