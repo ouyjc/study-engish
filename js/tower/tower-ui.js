@@ -143,7 +143,7 @@
     var layer = h('div', 'tower-vfx-layer'); arena.appendChild(layer);
     var bars = h('div', 'tower-monster-bars');
     var head = h('div', 'tower-monster-head');
-    head.appendChild(h('span', 'tower-monster-name', st.monster.name || ''));
+    head.appendChild(h('span', 'tower-monster-name', st.monster ? st.monster.name || '' : ''));
     if (isBoss) head.appendChild(h('span', 'tower-tag', 'BOSS'));
     bars.appendChild(head);
     var mhp = h('div', 'tower-mhp-bar'); var mf = h('div', 'tower-mhp-fill'); mhp.appendChild(mf); bars.appendChild(mhp);
@@ -155,17 +155,17 @@
 
     var iz = h('div', 'tower-input-zone');
     var wb = h('div', 'tower-word-box');
-    wb.appendChild(h('div', 'tower-word-en', st.combat.currentWord || ''));
+    wb.appendChild(h('div', 'tower-word-en', st.combat ? st.combat.currentWord || '' : ''));
     wb.appendChild(h('div', 'tower-word-phonetic', '')); wb.appendChild(h('div', 'tower-word-cn', ''));
     iz.appendChild(wb);
     var slots = h('div', 'tower-slots');
-    (st.combat.currentWord || '').split('').forEach(function (c, i) {
+    ((st.combat && st.combat.currentWord) || '').split('').forEach(function (c, i) {
       var s = h('div', 'tower-slot' + (i === 0 ? ' is-current' : ''), c); slots.appendChild(s);
     });
     iz.appendChild(slots);
     var ab = h('div', 'tower-action-bar');
     var fb = h('button', 'tower-flashback-btn', '闪回 Tab'); fb.onclick = function () { E().triggerFlashback(); }; ab.appendChild(fb);
-    ab.appendChild(h('span', 'tower-combo-badge', 'x' + (st.combat.letterCombo || 0)));
+    ab.appendChild(h('span', 'tower-combo-badge', 'x' + (st.combat ? st.combat.letterCombo || 0 : 0)));
     iz.appendChild(ab);
     var pad = h('div', 'tower-rune-pad');
     function fillPad() {

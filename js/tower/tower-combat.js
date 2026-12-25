@@ -174,8 +174,9 @@
 
   /* ===== 快照 ===== */
   function getSnapshot() {
+    if (!ctx) return null;
     return {
-      monster: ctx ? ctx.monster : null,
+      monster: ctx.monster || null,
       currentWord: currentWord,
       atkProgress: atkProgress,
       inParryWindow: atkProgress >= (1 - BAL.parryWindowMs / ((ctx.monster && ctx.monster.atkIntervalMs) || 7000)),
