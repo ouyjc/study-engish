@@ -124,8 +124,7 @@ body[data-sky="night"] #sky-scene {
 .auth-submit:active,
 .auth-switch-btn:active,
 .auth-logout-btn:active,
-.portal-user:active,
-.sky-toggle:active { transform: scale(0.95); }
+.portal-user:active { transform: scale(0.95); }
 
 /* ---------- 5. 深夜模式：深色半透明玻璃 + 高对比文字 ---------- */
 body[data-sky="night"] .side-nav {
@@ -236,46 +235,14 @@ body[data-sky="night"] h1 {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 
-/* ---------- 6. 角落天象切换胶囊（毛玻璃） ---------- */
-.sky-toggle {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 100;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  border-radius: 999px;
-  padding: 8px 14px;
-  font-size: 13px;
-  line-height: 1;
-  color: #475569;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  box-shadow: 0 6px 20px rgba(100, 116, 139, 0.18),
-              inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.sky-toggle:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(100, 116, 139, 0.24); }
-body[data-sky="night"] .sky-toggle {
-  background: rgba(10, 16, 38, 0.6);
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #e2e8f0;
-}
-/* 子页（#side-nav 可见）：同一按钮嵌入侧栏最底部居中，不再悬浮 */
-.sky-toggle--dock {
-  position: static !important;
-  right: auto;
-  bottom: auto;
-  align-self: center;
-  margin: 12px auto 14px;
-}
-@media (max-width: 768px) {
-  .sky-toggle { right: 12px; bottom: 12px; padding: 7px 12px; font-size: 12px; }
-  .sky-toggle--dock { right: auto; bottom: auto; margin: 10px auto 12px; }
+/* ---------- 6. 旧版侧边栏时间切换按钮：彻底隐藏（防旧按钮冒出来） ---------- */
+.theme-toggle,
+#theme-toggle,
+.time-theme-toggle,
+.sky-theme-toggle,
+[data-theme-toggle],
+[data-time-theme-btn] {
+  display: none !important;
 }
 
 /* ---------- 减弱动效 ---------- */

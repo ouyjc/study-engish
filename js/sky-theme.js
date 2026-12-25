@@ -2,7 +2,7 @@
    职责：
    1. 注入 fixed 全屏底层容器 #sky-scene + 全屏低帧率 Canvas #sky-canvas；
    2. 按本地时间给 <body> 设 data-sky（morning/afternoon/evening/night），每 5 分钟检查；
-   3. 右下角毛玻璃胶囊按钮：在「自动/清晨/午后/傍晚/深夜」间切换预览，localStorage 记忆。
+   3. 纯自动：无切换按钮，不读不写 localStorage，始终按当前本地时间取时段。
    渲染：纯本地 Canvas——非线性大气散射渐变 + 地平线薄雾、写实薄云（水平无缝平铺
    2D FBM 分形噪声纹理，远近两层异速横移）、写实天体光晕、真实感星空/银河/流星/
    月亮、3 层空气透视远山。
@@ -12,15 +12,7 @@
 (function () {
   'use strict';
 
-  var MODES = ['auto', 'morning', 'afternoon', 'evening', 'night'];
-  var MODE_LABELS = {
-    auto: '🌈 自动',
-    morning: '🌅 清晨',
-    afternoon: '☀️ 午后',
-    evening: '🌇 傍晚',
-    night: '🌙 深夜'
-  };
-  var STORE_KEY = 'sky-theme-mode';
+  var STORE_KEY = 'sky-theme-mode'; /* 旧版手动锁定记录，启动时清除 */
   var FRAME_MS = 1000 / 26; /* 约 26fps 上限，省电 */
 
   /* ---------- 各时段写实配色 ---------- */
@@ -64,20 +56,10 @@
     if (h >= 17 && h <= 19) return 'evening';
     return 'night';
   }
-  function readMode() {
-    try {
-      var m = localStorage.getItem(STORE_KEY);
-      if (m && MODES.indexOf(m) !== -1) return m;
-    } catch (e) { /* 隐私模式下忽略 */ }
-    return 'auto';
-  }
-  function saveMode(m) {
-    try { localStorage.setItem(STORE_KEY, m); } catch (e) { /* 忽略 */ }
-  }
   function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
 
   /* ---------- Canvas 状态 ---------- */
-  var sceneEl = null, toggleEl = null, canvas = null, ctx = null;
+  var sceneEl = null, canvas = null, ctx = null;
   var currentPhase = null;
   var W = 0, H = 0, dpr = 1;
   var staticLayer = null;   /* 离屏：天空渐变+薄雾+银河+远山（阶段/尺寸变化时重建） */
@@ -429,16 +411,7 @@
   }
 
   function refresh() {
-    var mode = readMode();
-    var phase = mode === 'auto' ? phaseFromHour(new Date().getHours()) : mode;
-    apply(phase);
-    if (toggleEl) toggleEl.textContent = MODE_LABELS[mode];
-  }
-
-  function cycleMode() {
-    var idx = MODES.indexOf(readMode());
-    saveMode(MODES[(idx + 1) % MODES.length]);
-    refresh();
+    apply(phaseFromHour(new Date().getHours()));
   }
 
   /* ---------- 旧版纯色主题清理（防复发） ----------
@@ -453,35 +426,14 @@
     if (!nav) return;
     var olds = nav.querySelectorAll(OLD_TOGGLE_SELECTORS);
     for (var i = 0; i < olds.length; i++) {
-      if (olds[i] !== toggleEl && olds[i].parentNode) olds[i].parentNode.removeChild(olds[i]);
+      if (olds[i].parentNode) olds[i].parentNode.removeChild(olds[i]);
     }
     /* 兜底：按文案识别旧按钮（保留导航项 / 用户区 / 退出按钮） */
     var btns = nav.querySelectorAll('button');
     for (var j = 0; j < btns.length; j++) {
-      if (btns[j] === toggleEl) continue;
       if (/主题|天象|时段/.test(btns[j].textContent || '')) {
         btns[j].parentNode.removeChild(btns[j]);
       }
-    }
-  }
-
-  /* ---------- 唯一切换按钮的自适应位置 ----------
-     子页（#side-nav 可见）：嵌入侧栏最底部居中；首页（侧栏隐藏）：右下角悬浮。 */
-  function sideNavVisible() {
-    var nav = document.getElementById('side-nav');
-    if (!nav) return false;
-    var cs = window.getComputedStyle(nav);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && nav.offsetParent !== null;
-  }
-  function syncToggle() {
-    if (!toggleEl) return;
-    var nav = document.getElementById('side-nav');
-    if (nav && sideNavVisible()) {
-      if (toggleEl.parentNode !== nav) nav.appendChild(toggleEl);
-      toggleEl.classList.add('sky-toggle--dock');
-    } else {
-      if (toggleEl.parentNode !== document.body) document.body.appendChild(toggleEl);
-      toggleEl.classList.remove('sky-toggle--dock');
     }
   }
 
@@ -498,17 +450,13 @@
     document.body.insertBefore(sceneEl, document.body.firstChild);
     ctx = canvas.getContext('2d');
 
-    toggleEl = document.createElement('button');
-    toggleEl.type = 'button';
-    toggleEl.className = 'sky-toggle';
-    toggleEl.title = '切换天象预览';
-    toggleEl.addEventListener('click', cycleMode);
-    document.body.appendChild(toggleEl);
+    /* 清除旧版手动主题锁定记录，确保纯按时间自动切换 */
+    try { localStorage.removeItem(STORE_KEY); } catch (e) { /* 忽略 */ }
 
     var resizeTimer = 0;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { resize(); syncToggle(); }, 180);
+      resizeTimer = setTimeout(function () { resize(); }, 180);
     });
     /* 页面切后台自动暂停渲染，回前台恢复（省电） */
     document.addEventListener('visibilitychange', function () {
@@ -520,16 +468,15 @@
     refresh();
     startLoop();
     cleanOldTheme();
-    syncToggle();
-    /* 旧脚本可能在任意时刻重设 data-time-theme / 注入旧按钮，或切换侧栏显隐：
-       用 MutationObserver 即时清理并同步按钮位置 */
+    /* 旧脚本可能在任意时刻重设 data-time-theme / 注入旧按钮：
+       用 MutationObserver 即时清理 */
     if (window.MutationObserver) {
-      var mo = new MutationObserver(function () { cleanOldTheme(); syncToggle(); });
+      var mo = new MutationObserver(function () { cleanOldTheme(); });
       mo.observe(document.body, { attributes: true, attributeFilter: ['data-time-theme', 'class', 'style'] });
       var navEl = document.getElementById('side-nav');
       if (navEl) mo.observe(navEl, { attributes: true, attributeFilter: ['class', 'style'] });
     }
-    setInterval(function () { refresh(); cleanOldTheme(); syncToggle(); }, 5 * 60 * 1000); /* 每 5 分钟重判时段 + 清旧主题 + 同步按钮 */
+    setInterval(function () { refresh(); cleanOldTheme(); }, 5 * 60 * 1000); /* 每 5 分钟重判时段 + 清旧主题 */
   }
 
   if (document.readyState === 'loading') {
