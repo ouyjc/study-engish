@@ -22,6 +22,31 @@
   }
   function pick(arr, n) { return shuffle(arr).slice(0, n); }
 
+  /* ===== 章节判定：1~10 层第 1 章，11~20 层第 2 章，21 层及以上第 3 章 ===== */
+  function chapterForFloor(f) {
+    var chs = (D && D.CHAPTERS) || [];
+    for (var i = 0; i < chs.length; i++) {
+      if (f >= chs[i].range[0] && f <= chs[i].range[1]) return chs[i];
+    }
+    return chs[chs.length - 1] || null;
+  }
+
+  /* ===== 清洗超长中文释义：去 [计]/[医]/[法] 等中括号标注、<<...>> 书名号注释、
+     圆括号内长补充说明；按分号/逗号只保留最核心前 1~2 个义项，整体 ≤16 字符。
+     清洗后为空则回退截断原释义，彻底解决超长释义撑爆按钮的问题。 ===== */
+  function cleanMeaning(raw) {
+    var s = String(raw == null ? '' : raw);
+    s = s.replace(/\[[^\]]*\]/g, '');      /* [计] [医] [法] 等标注 */
+    s = s.replace(/<<[^>]*>>/g, '');        /* <<...>> 书名号注释 */
+    s = s.replace(/（[^）]*）/g, '');       /* 全角圆括号补充说明 */
+    s = s.replace(/\([^)]*\)/g, '');        /* 半角圆括号补充说明 */
+    var parts = s.split(/[；;，,]/).map(function (p) { return p.trim(); }).filter(Boolean);
+    s = parts.slice(0, 2).join('；');
+    if (!s) s = String(raw == null ? '' : raw).trim(); /* 回退原释义 */
+    if (s.length > 16) s = s.slice(0, 16);
+    return s;
+  }
+
   /* ===== 词池初始化 =====
      opts: { mode: 'wrong'|'book'|'all', bookId, wrongWords: [词对象或字符串] }
      - wrong: 今日已学/错词优先（错词全部入池，再补普通词）
@@ -66,18 +91,22 @@
 
   /* ===== 生成一题：正确答案 + 3 个不重复中文释义干扰项 ===== */
   function makeQuestion(word, pool) {
+    var correct = cleanMeaning(word.meaning);
     var distract = [];
     for (var i = 0; i < pool.length && distract.length < 3; i++) {
       var w = pool[i];
-      if (w.word !== word.word && distract.indexOf(w.meaning) === -1) distract.push(w.meaning);
+      if (w.word !== word.word) {
+        var dm = cleanMeaning(w.meaning);
+        if (dm && dm !== correct && distract.indexOf(dm) === -1) distract.push(dm);
+      }
     }
-    var options = shuffle([word.meaning].concat(distract));
+    var options = shuffle([correct].concat(distract));
     return {
       word: word.word,
       phonetic: word.phonetic || '',
-      correct: word.meaning,
+      correct: correct,
       options: options,           /* UI 渲染顺序 */
-      correctIndex: options.indexOf(word.meaning)
+      correctIndex: options.indexOf(correct)
     };
   }
 
@@ -99,6 +128,8 @@
       over: false,
       won: false,
       lastResult: null,           /* 最近一次答题结果，供 UI 展示 */
+      chapter: null,              /* 当前章节配置 { id, name, bg, ... }，供 UI 取背景 */
+      lastNormalImg: null,        /* 上一层普通怪立绘，避免连续重复 */
       pool: buildWordPool(opts),
       poolIdx: 0
     };
@@ -143,14 +174,38 @@
         tpl = D.MONSTERS.normal;
       }
 
+      /* 章节挂载：按楼层取章节背景/中文名/立绘；普通怪随机且不与上一层重复 */
+      var ch = chapterForFloor(f);
+      run.chapter = ch;
+      var mImg = null, mName = tpl.name;
+      if (ch) {
+        if (tpl.type === 'normal') {
+          var pool3 = ch.normal || [];
+          var cand = pool3;
+          if (pool3.length > 1 && run.lastNormalImg) {
+            cand = pool3.filter(function (p) { return p.img !== run.lastNormalImg; });
+            if (!cand.length) cand = pool3;
+          }
+          var pickN = cand[Math.floor(Math.random() * cand.length)] || pool3[0];
+          if (pickN) { mName = pickN.name; mImg = pickN.img; run.lastNormalImg = pickN.img; }
+        } else if (tpl.type === 'fog' && ch.fog) {
+          mName = ch.fog.name; mImg = ch.fog.img;
+        } else if (tpl.type === 'nemesis' && ch.nemesis) {
+          mName = ch.nemesis.name; mImg = ch.nemesis.img;
+        } else if (tpl.type === 'boss' && ch.boss) {
+          mName = ch.boss.name; mImg = ch.boss.img;
+        }
+      }
+
       if (!wordObj) wordObj = nextWord();
       var q = makeQuestion(wordObj, run.pool);
       var hp = tpl.hp + (tpl.type === 'boss' ? 0 : Math.floor((f - 1) / 3)); /* 层数缩放 */
 
       run.monster = {
         type: tpl.type,
-        name: tpl.name,
+        name: mName,
         icon: tpl.icon,
+        img: mImg,                /* 立绘路径（assets/tower/...），UI 按需加载 */
         hp: hp,
         maxHp: hp,
         blind: !!tpl.blind,       /* 迷雾怪默认盲听 */
@@ -336,6 +391,8 @@
           rounds: snap.monster.rounds, roundIdx: snap.monster.roundIdx
         };
       }
+      /* 恢复章节信息（背景/章节名供 UI 使用） */
+      run.chapter = chapterForFloor(run.floor);
       if (run.floor >= 3 && !run.over) {
         var offer = relicOffer();
         if (offer && offer.length) run.relicOffer = offer;
@@ -392,6 +449,8 @@
   window.TowerEngine.createRun = createRun;
   window.TowerEngine.buildWordPool = buildWordPool;
   window.TowerEngine.makeQuestion = makeQuestion;
+  window.TowerEngine.cleanMeaning = cleanMeaning;
+  window.TowerEngine.chapterForFloor = chapterForFloor;
   window.TowerEngine.hasSavedRun = hasSavedRun;
   window.TowerEngine.loadRun = loadRun;
   window.TowerEngine.clearRun = clearRun;

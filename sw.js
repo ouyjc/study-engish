@@ -1,18 +1,21 @@
-/* ===== sw.js：双缓存桶 Service Worker（代码与词库分离） =====
-   两个独立缓存桶：
+/* ===== sw.js：三缓存桶 Service Worker（代码 / 词库 / 词塔素材分离） =====
+   三个独立缓存桶：
    - STATIC_CACHE：HTML/CSS/核心 JS（界面或 Bug 修复时只递增此版本号）；
-   - BOOKS_CACHE = 'vocab-books-v1'：专存 /js/books/ 词书与 /js/lemma-map.js。
+   - BOOKS_CACHE = 'vocab-books-v1'：专存 /js/books/ 词书与 /js/lemma-map.js；
+   - TOWER_ASSETS_CACHE = 'tower-assets-v1'：专存 /assets/tower/ 词塔立绘与背景，
+     不进 STATIC_PRECACHE 预缓存列表，按需 Cache-First，保证主站首屏零额外流量。
    策略：
    - install：分别预缓存静态资源与词库，单个失败不阻塞整体；
-   - fetch：词库请求纯 Cache-First（命中直接返回，绝不发后台网络重下），
-     未命中才走网络并存入 BOOKS_CACHE；静态资源走 Stale-While-Revalidate；
-   - activate：只删旧版 STATIC_CACHE，明确保留 BOOKS_CACHE——以后改界面时
-     手机本地已缓存的约 3MB 词库绝不会被清空重下；
+   - fetch：词库与词塔素材纯 Cache-First（命中直接返回，绝不发后台网络重下），
+     未命中才走网络并存入对应桶；静态资源走 Stale-While-Revalidate；
+   - activate：只删旧版 STATIC_CACHE，明确保留 BOOKS_CACHE 与 TOWER_ASSETS_CACHE——
+     以后改界面时手机本地已缓存的词库与词塔素材绝不会被清空重下；
    - skipWaiting + clients.claim 让新 SW 立即接管。
    约定：不使用 ES6 import/export。 */
 (function () {
-  var STATIC_CACHE = 'study-english-v14'; // 改界面/修 Bug 时递增这里
+  var STATIC_CACHE = 'study-english-v15'; // 改界面/修 Bug 时递增这里
   var BOOKS_CACHE = 'vocab-books-v1';     // 词库专用桶，保持不变直到词库结构变化
+  var TOWER_ASSETS_CACHE = 'tower-assets-v1'; // 词塔素材专用桶（按需缓存，不预缓存）
 
   /* 核心静态资源（不含词库；词库单独进 BOOKS_CACHE） */
   var STATIC_PRECACHE = [
@@ -47,6 +50,11 @@
            /\/js\/lemma-map\.js$/.test(pathname);
   }
 
+  /* 判断请求是否属于词塔素材桶：路径包含 /assets/tower/ */
+  function isTowerReq(pathname) {
+    return pathname.indexOf('/assets/tower/') !== -1;
+  }
+
   self.addEventListener('install', function (e) {
     e.waitUntil(
       Promise.all([
@@ -68,8 +76,8 @@
     e.waitUntil(
       caches.keys().then(function (keys) {
         return Promise.all(keys.map(function (k) {
-          /* 明确保留 BOOKS_CACHE：只清旧版静态缓存，词库永不重下 */
-          if (k !== STATIC_CACHE && k !== BOOKS_CACHE) return caches.delete(k);
+          /* 明确保留 BOOKS_CACHE 与 TOWER_ASSETS_CACHE：只清旧版静态缓存，词库与词塔素材永不重下 */
+          if (k !== STATIC_CACHE && k !== BOOKS_CACHE && k !== TOWER_ASSETS_CACHE) return caches.delete(k);
         }));
       }).then(function () { return self.clients.claim(); })
     );
@@ -97,6 +105,24 @@
             if (res && res.ok) {
               var copy = res.clone();
               caches.open(BOOKS_CACHE).then(function (cache) { cache.put(req, copy); });
+            }
+            return res;
+          });
+        })
+      );
+      return;
+    }
+
+    /* 词塔素材请求：纯 Cache-First 按需缓存——命中直接返回；
+       未命中才走网络并写入 TOWER_ASSETS_CACHE（不进预缓存列表） */
+    if (isTowerReq(url.pathname)) {
+      e.respondWith(
+        caches.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && res.ok) {
+              var copy = res.clone();
+              caches.open(TOWER_ASSETS_CACHE).then(function (cache) { cache.put(req, copy); });
             }
             return res;
           });

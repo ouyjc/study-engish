@@ -72,6 +72,53 @@
     { id: 'r_gold_tongue', name: '金币舌',    icon: '🪙', desc: '每答对一词额外获得 2 金币。',        effectType: 'goldOnHit',    value: 2 }
   ];
 
+  /* ===== 章节配置（3 章 18 怪 + 3 背景） =====
+     图片路径统一以 assets/tower/ 开头，由 sw.js 的 TOWER_ASSETS_CACHE 按需缓存。 */
+  var CHAPTERS = [
+    {
+      id: 1,
+      name: '迷雾荒野',
+      range: [1, 10],
+      bg: 'assets/tower/ch1_bg.webp',
+      normal: [
+        { name: '幽冥符文渡鸦', img: 'assets/tower/ch1_n1.webp' },
+        { name: '幽冥荆棘树灵', img: 'assets/tower/ch1_n2.webp' },
+        { name: '紫焰魔音邪典卷轴', img: 'assets/tower/ch1_n3.webp' }
+      ],
+      fog: { name: '紫雾锁链幽魂法师', img: 'assets/tower/ch1_fog.webp' },
+      nemesis: { name: '血影深渊铠骑士', img: 'assets/tower/ch1_nemesis.webp' },
+      boss: { name: '紫焰藏书堡垒魔像', img: 'assets/tower/ch1_boss.webp' }
+    },
+    {
+      id: 2,
+      name: '回音书库',
+      range: [11, 20],
+      bg: 'assets/tower/ch2_bg.webp',
+      normal: [
+        { name: '浮空魔典', img: 'assets/tower/ch2_n1.webp' },
+        { name: '幽魂骷髅', img: 'assets/tower/ch2_n2.webp' },
+        { name: '书库守墓人', img: 'assets/tower/ch2_n3.webp' }
+      ],
+      fog: { name: '回音无面伶人', img: 'assets/tower/ch2_fog.webp' },
+      nemesis: { name: '死亡骑士', img: 'assets/tower/ch2_nemesis.webp' },
+      boss: { name: '残破石像鬼', img: 'assets/tower/ch2_boss.webp' }
+    },
+    {
+      id: 3,
+      name: '终焉尖塔',
+      range: [21, 9999],
+      bg: 'assets/tower/ch3_bg.webp',
+      normal: [
+        { name: '虚空魔眼', img: 'assets/tower/ch3_n1.webp' },
+        { name: '暗影圣堂卫士', img: 'assets/tower/ch3_n2.webp' },
+        { name: '腐蚀骨兵', img: 'assets/tower/ch3_n3.webp' }
+      ],
+      fog: { name: '虚空耳语者', img: 'assets/tower/ch3_fog.webp' },
+      nemesis: { name: '堕落侍女', img: 'assets/tower/ch3_nemesis.webp' },
+      boss: { name: '词塔巨龙', img: 'assets/tower/ch3_boss.webp' }
+    }
+  ];
+
   /* ===== 局外存储键名 ===== */
   var STORAGE_KEYS = {
     stats: 'tower.stats.v1',       /* 局外统计：{ runs, wins, bestFloor, totalKills, totalGold } */
@@ -93,6 +140,7 @@
   };
 
   window.TowerData.MONSTERS = MONSTERS;
+  window.TowerData.CHAPTERS = CHAPTERS;
   window.TowerData.RELICS = RELICS;
   window.TowerData.STORAGE_KEYS = STORAGE_KEYS;
   window.TowerData.BALANCE = BALANCE;
