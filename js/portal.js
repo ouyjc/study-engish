@@ -10,7 +10,8 @@
   var PORTAL_BUBBLES = [
     { id: 'review', title: 'Review', subtitle: '复习 · 遗忘曲线', theme: 'mint', showDueBadge: true },
     { id: 'study', title: 'Study', subtitle: '背单词 · 6档词库', theme: 'sky' },
-    { id: 'progress', title: 'Progress', subtitle: '进度 · 打卡对比', theme: 'lavender' }
+    { id: 'progress', title: 'Progress', subtitle: '进度 · 打卡对比', theme: 'lavender' },
+    { id: 'games', title: 'Games', subtitle: '英语小游戏', theme: 'gold' }
   ];
 
   function esc(s) {

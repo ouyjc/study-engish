@@ -1,6 +1,10 @@
 /* tower-ui.js：词塔试炼 视图层（大厅/准备/战斗/结算），挂 window.TowerUI，无 ES6 import/export。 */
 (function () {
-  var E = window.TowerEngine, A = window.TowerAudio, D = window.TowerData;
+  /* 不在顶层静态缓存 window.TowerEngine/Audio/Data：加载时序不可控，
+     改为每次使用时实时读取，彻底杜绝 undefined.getStats 类报错。 */
+  function E() { return window.TowerEngine; }
+  function A() { return window.TowerAudio; }
+  function D() { return window.TowerData; }
   var root = null;
   var S = { view: 'lobby', run: null, mode: 'wrong', bookId: null, wrong: [], lock: false, spoke: '' };
   var BADGE = { normal: '声形', fog: '迷雾', nemesis: '宿敌', boss: 'BOSS' };
@@ -41,11 +45,11 @@
 
   function lobby(app) {
     app.appendChild(topbar('← 返回主页', goHome));
-    var s = E.getStats();
+    var s = E().getStats();
     var list = h('div', 'tw-gamelist');
     var card = h('div', 'tw-glass tw-gamecard');
     card.innerHTML = '<div class="tw-game-title">⚔️ 词塔试炼</div>' +
-      '<div class="tw-game-meta">最高层数：' + s.bestFloor + ' / ' + D.BALANCE.maxFloor +
+      '<div class="tw-game-meta">最高层数：' + s.bestFloor + ' / ' + D().BALANCE.maxFloor +
       '<br>挑战 ' + s.runs + ' 次 · 通关 ' + s.wins + ' 次' +
       '<br>累计击杀 ' + s.totalKills + ' · 累计金币 ' + s.totalGold + '</div>';
     card.onclick = function () { to('prep'); };
@@ -58,11 +62,11 @@
     var box = h('div', 'tw-glass tw-prep');
     box.appendChild(h('h2', null, '选择词池，开始爬塔'));
 
-    if (E.hasSavedRun()) {
+    if (E().hasSavedRun()) {
       var cont = h('button', 'tw-continuebtn', '▶ 继续爬塔');
       cont.onclick = function () {
-        A.unlock();
-        var r = E.loadRun();
+        A().unlock();
+        var r = E().loadRun();
         if (r) { S.run = r; S.wrong = []; S.spoke = ''; to('battle'); }
       };
       box.appendChild(cont);
@@ -96,12 +100,12 @@
 
     var start = h('button', 'tw-startbtn', '开 始 挑 战');
     start.onclick = function () {
-      A.unlock(); /* 点击手势内同步解锁音频 */
+      A().unlock(); /* 点击手势内同步解锁音频 */
       if (S.mode === 'book' && App.words.ensureBook)
         App.words.ensureBook(S.bookId);
       if (S.mode === 'all' && App.words.ensureBooks)
         App.words.ensureBooks();
-      S.run = E.createRun({ mode: S.mode, bookId: S.bookId }).start();
+      S.run = E().createRun({ mode: S.mode, bookId: S.bookId }).start();
       S.wrong = []; S.spoke = '';
       to('battle');
     };
@@ -121,12 +125,12 @@
     if (run.combo > 1) bar.appendChild(st('🔥 ' + num(run.combo), 'tw-stat tw-combo-hot'));
     bar.appendChild(st('🪙 ' + num(run.gold)));
     run.relics.forEach(function (id) {
-      for (var i = 0; i < D.RELICS.length; i++)
-        if (D.RELICS[i].id === id) bar.appendChild(st(D.RELICS[i].icon));
+      for (var i = 0; i < D().RELICS.length; i++)
+        if (D().RELICS[i].id === id) bar.appendChild(st(D().RELICS[i].icon));
     });
     bar.appendChild(st('', 'tw-spacer'));
-    var mute = h('button', 'tw-iconbtn', A.isMuted() ? '🔇' : '🔊');
-    mute.onclick = function () { A.setMuted(!A.isMuted()); render(root); };
+    var mute = h('button', 'tw-iconbtn', A().isMuted() ? '🔇' : '🔊');
+    mute.onclick = function () { A().setMuted(!A().isMuted()); render(root); };
     bar.appendChild(mute);
     var back = h('button', 'tw-iconbtn', '↩');
     back.onclick = function () { run.saveRun(); to('lobby'); };
@@ -157,11 +161,11 @@
       }
       var btns = h('div', 'tw-wordbtns');
       var sp = h('button', 'tw-speakbtn', '🔊 再听一遍');
-      sp.onclick = function () { A.speakWord(m.question.word); };
+      sp.onclick = function () { A().speakWord(m.question.word); };
       btns.appendChild(sp);
       if (blind) {
         var dp = h('button', 'tw-dispelbtn', '✨ 驱散迷雾');
-        dp.onclick = function () { if (run.disperse()) { A.play('reward'); render(root); } };
+        dp.onclick = function () { if (run.disperse()) { A().play('reward'); render(root); } };
         btns.appendChild(dp);
       }
       card.appendChild(btns);
@@ -183,7 +187,7 @@
 
     if (m && S.spoke !== m.question.word) {
       S.spoke = m.question.word;
-      A.speakWord(m.question.word);
+      A().speakWord(m.question.word);
     }
 
     if (run.relicOffer) relicModal(app, run);
@@ -195,7 +199,7 @@
     var res = run.answer(i);
     if (!res) return;
     if (res.correct) {
-      A.play(res.crit ? 'crit' : 'hit');
+      A().play(res.crit ? 'crit' : 'hit');
       var mon = app.querySelector('#tw-mon');
       if (mon) mon.classList.add('tw-hit');
       if (res.crit) {
@@ -207,13 +211,13 @@
       render(root);
     } else {
       var q = run.monster.question;
-      A.play('hurt');
+      A().play('hurt');
       S.wrong.push(res.word);
       app.classList.add('tw-hurtflash');
       grid.classList.add('tw-locked');
       btn.classList.add('tw-wrongpick');
       grid.children[q.correctIndex].classList.add('tw-correct');
-      A.speakWord(res.word);
+      A().speakWord(res.word);
       S.lock = true;
       setTimeout(function () {
         S.lock = false;
@@ -233,7 +237,7 @@
       c.innerHTML = '<div class="tw-relic-icon">' + r.icon + '</div>' +
         '<div class="tw-relic-name">' + r.name + '</div>' +
         '<div class="tw-relic-desc">' + r.desc + '</div>';
-      c.onclick = function () { A.play('reward'); run.pickRelic(r.id); render(root); };
+      c.onclick = function () { A().play('reward'); run.pickRelic(r.id); render(root); };
       grid.appendChild(c);
     });
     box.appendChild(grid);
@@ -243,8 +247,8 @@
 
   function result(app) {
     var run = S.run;
-    E.recordRun(run);
-    E.clearRun();
+    E().recordRun(run);
+    E().clearRun();
     var kills = Math.max(0, run.floor - (run.won ? 0 : 1));
     var box = h('div', 'tw-glass tw-result');
     box.appendChild(h('div', 'tw-result-title ' + (run.won ? 'is-win' : 'is-lose'),
@@ -260,7 +264,7 @@
         if (seen[w]) return;
         seen[w] = 1;
         var chip = h('button', 'tw-nemesis-chip', w);
-        chip.onclick = function () { A.speakWord(w); };
+        chip.onclick = function () { A().speakWord(w); };
         list.appendChild(chip);
       });
       box.appendChild(list);
@@ -274,7 +278,7 @@
     btns.appendChild(toLobby);
     box.appendChild(btns);
     app.appendChild(box);
-    if (run.won) A.play('victory');
+    if (run.won) A().play('victory');
   }
 
   window.TowerUI = { render: render };

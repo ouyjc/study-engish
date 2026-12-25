@@ -11,7 +11,7 @@
    - skipWaiting + clients.claim 让新 SW 立即接管。
    约定：不使用 ES6 import/export。 */
 (function () {
-  var STATIC_CACHE = 'study-english-v12'; // 改界面/修 Bug 时递增这里
+  var STATIC_CACHE = 'study-english-v14'; // 改界面/修 Bug 时递增这里
   var BOOKS_CACHE = 'vocab-books-v1';     // 词库专用桶，保持不变直到词库结构变化
 
   /* 核心静态资源（不含词库；词库单独进 BOOKS_CACHE） */
@@ -19,11 +19,11 @@
     './',
     'index.html',
     'css/base.css?v=9',
-    'css/portal.css?v=8',
+    'css/portal.css?v=9',
     'css/sky-theme.css?v=3',
     'css/desktop.css?v=3',
     'css/mobile.css?v=5',
-    'js/app.bundle.js?v=6',
+    'js/app.bundle.js?v=8',
     'js/sky-theme.js?v=4'
   ];
 

@@ -305,6 +305,13 @@ body.is-portal #global-search { display: none; }
   z-index: 1;
 }
 
+/* 4 个泡泡时强制单行对称排列 */
+.portal-bubbles:has(.portal-bubble:nth-child(4)) {
+  flex-wrap: nowrap;
+  max-width: 680px;
+  gap: 24px 32px;
+}
+
 /* ---------- 真实透明肥皂泡本体（不是不透明白底按钮！） ---------- */
 .portal-bubble {
   position: relative;
@@ -492,17 +499,23 @@ body.is-portal #global-search { display: none; }
 /* ---------- 移动端适配：缩小气泡、取消错位，整齐不溢出 ---------- */
 @media (max-width: 768px) {
   .portal-bubbles { gap: 18px 22px; margin-top: 40px; }
+  /* 移动端 4 个泡泡也保持单行对称 */
+  .portal-bubbles:has(.portal-bubble:nth-child(4)) {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    gap: 14px 18px;
+  }
   .portal-bubble,
   .portal-bubble:nth-child(4n+1),
   .portal-bubble:nth-child(4n+2),
   .portal-bubble:nth-child(4n+3),
   .portal-bubble:nth-child(4n+4) {
-    width: 112px;
-    height: 112px;
+    width: 100px;
+    height: 100px;
     margin-top: 0; /* 移动端取消错位，保证整齐换行 */
   }
-  .pb-title { font-size: 16px; }
-  .pb-sub { font-size: 10px; }
+  .pb-title { font-size: 15px; }
+  .pb-sub { font-size: 9px; }
   .portal-title { font-size: 27px; margin-bottom: 6px; }
   .portal-subtitle { font-size: 12px; margin-bottom: 22px; }
   .portal-translate-card { padding: 10px 14px 12px; }

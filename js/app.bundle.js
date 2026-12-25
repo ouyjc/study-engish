@@ -673,6 +673,7 @@
       if (pi > 0) { list.splice(pi, 1); list.unshift('portal'); }
       list.forEach(function (id) {
         var page = pages[id];
+        if (page.hidden) return; /* hidden 页不进导航栏 */
         var btn = document.createElement('button');
         btn.className = 'nav-item';
         btn.setAttribute('data-page', id);
@@ -756,6 +757,78 @@
 
   App.pages.renderNav();
   App.pages.refreshLogin();
+
+  /* ============ 游戏页懒加载：点击 #games 时按需加载 tower 资源 ============ */
+  var _gamesLoaded = false;
+  var _gamesLoading = false;
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  function loadCss(href) {
+    return new Promise(function (resolve, reject) {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      l.onload = resolve;
+      l.onerror = reject;
+      document.head.appendChild(l);
+    });
+  }
+
+  /* 串行按依赖顺序加载：data → audio → engine → ui（严禁 Promise.all 并行，
+     否则 tower-ui.js 顶层缓存 window.TowerEngine 时 engine 可能尚未挂载，
+     导致 getStats 报 undefined）。任一失败即清掉缓存 Promise，
+     避免后续点击永久卡在失败状态。 */
+  function ensureGamesLoaded() {
+    if (_gamesLoaded) return Promise.resolve();
+    if (_gamesLoading) return _gamesLoading;
+    _gamesLoading = loadCss('css/tower.css?v=1')
+      .then(function () { return loadScript('js/tower/tower-data.js?v=1'); })
+      .then(function () { return loadScript('js/tower/tower-audio.js?v=1'); })
+      .then(function () { return loadScript('js/tower/tower-engine.js?v=1'); })
+      .then(function () { return loadScript('js/tower/tower-ui.js?v=1'); })
+      .then(function () {
+        /* 四个模块必须全部挂载成功才算加载完成 */
+        if (!window.TowerData || !window.TowerEngine || !window.TowerUI) {
+          throw new Error('Tower 模块未挂载');
+        }
+        _gamesLoaded = true;
+      })
+      ['catch'](function (e) {
+        _gamesLoading = null; /* 清除失败缓存，允许下次点击重试 */
+        throw e;
+      });
+    return _gamesLoading;
+  }
+
+  App.pages.register({
+    id: 'games',
+    title: '英语小游戏',
+    icon: '🎮',
+    hidden: true, /* 不在侧边栏/手机底部导航显示，仅首页第 4 个泡泡进入 */
+    render: function (main) {
+      main.innerHTML = '<p style="padding:24px;text-align:center;color:#999">游戏加载中...</p>';
+      var seq = App._renderSeq;
+      ensureGamesLoaded().then(function () {
+        if (seq !== App._renderSeq) return; // 页面已切走，丢弃
+        if (window.TowerUI && TowerUI.render) {
+          TowerUI.render(main);
+        } else {
+          main.innerHTML = '<p style="padding:24px;text-align:center;color:#f00">TowerUI 未加载</p>';
+        }
+      })['catch'](function (e) {
+        main.innerHTML = '<p style="padding:24px;text-align:center;color:#f00">加载失败: ' + (e.message || e) + '</p>';
+      });
+    }
+  });
 
   /* 点击侧边栏用户栏：打开登录/注册小弹窗 */
   var navUserEl = document.getElementById('nav-user');
@@ -2394,7 +2467,8 @@
   var PORTAL_BUBBLES = [
     { id: 'review', title: 'Review', subtitle: '复习 · 遗忘曲线', theme: 'mint', showDueBadge: true },
     { id: 'study', title: 'Study', subtitle: '背单词 · 6档词库', theme: 'sky' },
-    { id: 'progress', title: 'Progress', subtitle: '进度 · 打卡对比', theme: 'lavender' }
+    { id: 'progress', title: 'Progress', subtitle: '进度 · 打卡对比', theme: 'lavender' },
+    { id: 'games', title: 'Games', subtitle: '英语小游戏', theme: 'gold' }
   ];
 
   function esc(s) {
