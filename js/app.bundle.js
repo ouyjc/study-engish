@@ -793,6 +793,7 @@
     _gamesLoading = loadCss('css/tower.css?v=1')
       .then(function () { return loadScript('js/tower/tower-data.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-audio.js?v=1'); })
+      .then(function () { return loadScript('js/tower/tower-combat.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-engine.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-ui.js?v=1'); })
       .then(function () {
