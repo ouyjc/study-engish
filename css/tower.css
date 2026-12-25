@@ -1,0 +1,465 @@
+/* ===== tower.css：英语小游戏 · 词塔试炼 界面样式 =====
+   延续门户页半透明磨砂玻璃视觉，与动态天空背景融合；
+   傍晚/深夜模式（body[data-time-theme]）下自动加深底色保证可读。
+   约定：全部样式走类名，JS 中不使用 element.style。 */
+
+/* ---------- 页面容器：纵向三段（状态栏 / 怪物卡 / 选项区） ---------- */
+.tw-app {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+.tw-app * { box-sizing: border-box; }
+
+/* 通用毛玻璃面板 */
+.tw-glass {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(100, 130, 180, 0.14),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* ---------- 顶部紧凑状态栏 ---------- */
+.tw-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  color: #334155;
+  flex-wrap: wrap;
+}
+.tw-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tw-stat .tw-num { font-variant-numeric: tabular-nums; }
+.tw-hp-low { color: #dc2626; }
+.tw-combo-hot { color: #ea580c; }
+.tw-statusbar .tw-spacer { flex: 1; }
+.tw-iconbtn {
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  color: #334155;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.tw-iconbtn:hover { background: rgba(255, 255, 255, 0.85); }
+.tw-iconbtn:active { transform: scale(0.94); }
+
+/* ---------- 中间怪物卡片 ---------- */
+.tw-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+}
+.tw-monster {
+  width: min(440px, 100%);
+  padding: 18px 18px 20px;
+  text-align: center;
+}
+.tw-monster-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.tw-monster-icon { font-size: 40px; line-height: 1; }
+.tw-monster-name { font-size: 16px; font-weight: 700; color: #1e293b; }
+
+/* 怪物类型徽章：普通/迷雾/宿敌/Boss 四色 */
+.tw-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  letter-spacing: 1px;
+  vertical-align: 2px;
+}
+.tw-badge-normal { background: rgba(191, 219, 254, 0.7); color: #1d4ed8; }
+.tw-badge-fog { background: rgba(226, 232, 240, 0.85); color: #475569; }
+.tw-badge-nemesis { background: rgba(254, 215, 226, 0.85); color: #be185d; }
+.tw-badge-boss { background: rgba(254, 240, 138, 0.85); color: #a16207; }
+
+/* 怪物血条 */
+.tw-hpbar {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+  margin: 6px 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.tw-hpbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f87171, #fb923c);
+  transition: width 0.3s ease;
+}
+
+/* 单词展示区 */
+.tw-word {
+  font-size: 30px;
+  font-weight: 700;
+  color: #1e293b;
+  letter-spacing: 0.02em;
+  min-height: 40px;
+  word-break: break-word;
+}
+.tw-phonetic { font-size: 13px; color: #64748b; margin-top: 2px; min-height: 18px; }
+.tw-fogmask {
+  font-size: 22px;
+  color: #64748b;
+  letter-spacing: 4px;
+  min-height: 40px;
+  filter: blur(0.4px);
+}
+.tw-wordbtns {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.tw-speakbtn, .tw-dispelbtn {
+  border: none;
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.tw-speakbtn {
+  background: linear-gradient(135deg, #60a5fa, #818cf8);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(96, 165, 250, 0.35);
+}
+.tw-dispelbtn {
+  background: rgba(253, 230, 138, 0.8);
+  color: #92400e;
+  box-shadow: 0 6px 16px rgba(251, 191, 36, 0.3);
+}
+.tw-speakbtn:active, .tw-dispelbtn:active { transform: scale(0.95); }
+
+/* ---------- 底部固定 2x2 四宫格中文选项（大按钮防误触） ---------- */
+.tw-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: min(560px, 100%);
+  margin: 0 auto;
+}
+.tw-opt {
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 20px rgba(100, 130, 180, 0.12),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.tw-opt:active { transform: scale(0.97); }
+.tw-options.tw-locked .tw-opt { pointer-events: none; opacity: 0.75; }
+
+/* 答错时高亮正确项（绿框） */
+.tw-opt.tw-correct {
+  border-color: #22c55e;
+  background: rgba(187, 247, 208, 0.75);
+  color: #14532d;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35), 0 8px 20px rgba(34, 197, 94, 0.2);
+}
+/* 答错点中的错误项（红底） */
+.tw-opt.tw-wrongpick {
+  border-color: #ef4444;
+  background: rgba(254, 205, 211, 0.75);
+  color: #7f1d1d;
+}
+
+/* ---------- 轻量动画：命中轻震 / 暴击飘字 / 受击红闪抖动 ---------- */
+@keyframes tw-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-3px); }
+}
+.tw-monster.tw-hit { animation: tw-shake 0.28s ease; }
+
+@keyframes tw-hurt {
+  0%, 100% { transform: translateX(0); background-color: transparent; }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+.tw-app.tw-hurtflash .tw-stage { animation: tw-hurt 0.4s ease; }
+.tw-app.tw-hurtflash .tw-monster {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.45), 0 12px 32px rgba(239, 68, 68, 0.25);
+}
+
+/* 暴击飘字 */
+.tw-critfloat {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  font-size: 26px;
+  font-weight: 800;
+  color: #f59e0b;
+  text-shadow: 0 2px 10px rgba(245, 158, 11, 0.5), 0 1px 0 #fff;
+  pointer-events: none;
+  z-index: 30;
+  animation: tw-crit 0.9s ease forwards;
+}
+@keyframes tw-crit {
+  0% { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.8); }
+  25% { opacity: 1; transform: translateX(-50%) translateY(-6px) scale(1.15); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-42px) scale(1); }
+}
+
+/* ---------- 遗物三选一弹窗 ---------- */
+.tw-relic-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(226, 232, 240, 0.35);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  animation: tw-fade 0.18s ease;
+}
+@keyframes tw-fade { from { opacity: 0; } to { opacity: 1; } }
+.tw-relic-box {
+  width: min(520px, 100%);
+  padding: 20px 18px;
+  text-align: center;
+}
+.tw-relic-title { font-size: 15px; font-weight: 700; color: #334155; letter-spacing: 2px; margin-bottom: 14px; }
+.tw-relic-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tw-relic-card {
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.66);
+  padding: 14px 8px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+.tw-relic-card:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(100, 130, 180, 0.22); }
+.tw-relic-icon { font-size: 30px; }
+.tw-relic-name { font-size: 14px; font-weight: 700; color: #1e293b; margin: 6px 0 4px; }
+.tw-relic-desc { font-size: 11px; color: #64748b; line-height: 1.5; }
+
+/* ---------- 大厅 / 准备 / 结算 视图 ---------- */
+.tw-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.tw-backbtn {
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  color: #334155;
+  cursor: pointer;
+}
+.tw-backbtn:hover { background: rgba(255, 255, 255, 0.85); }
+.tw-h1 { font-size: 22px; font-weight: 700; color: #1e293b; }
+
+.tw-gamelist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  width: min(720px, 100%);
+  margin: 0 auto;
+}
+.tw-gamecard {
+  padding: 20px 18px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.tw-gamecard:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(100, 130, 180, 0.2); }
+.tw-gamecard.is-soon { cursor: default; opacity: 0.6; }
+.tw-gamecard.is-soon:hover { transform: none; box-shadow: 0 12px 32px rgba(100, 130, 180, 0.14); }
+.tw-game-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
+.tw-game-meta { font-size: 13px; color: #64748b; line-height: 1.7; }
+
+.tw-prep {
+  width: min(480px, 100%);
+  margin: 0 auto;
+  padding: 22px 20px;
+}
+.tw-prep h2 { margin: 0 0 14px; font-size: 18px; color: #1e293b; }
+.tw-continuebtn {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 14px 0;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #34d399, #10b981);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
+}
+.tw-poolopts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.tw-poolopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(255, 255, 255, 0.5);
+  font-size: 14px;
+  color: #334155;
+  cursor: pointer;
+}
+.tw-poolopt.is-active { border-color: #60a5fa; background: rgba(219, 234, 254, 0.6); }
+.tw-bookselect {
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+  color: #1e293b;
+}
+.tw-startbtn {
+  width: 100%;
+  padding: 14px 0;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #60a5fa, #818cf8);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(96, 165, 250, 0.35);
+}
+.tw-startbtn:active { transform: scale(0.98); }
+
+/* 结算视图 */
+.tw-result {
+  width: min(480px, 100%);
+  margin: 0 auto;
+  padding: 24px 20px;
+  text-align: center;
+}
+.tw-result-title { font-size: 24px; font-weight: 800; margin-bottom: 10px; }
+.tw-result-title.is-win { color: #059669; }
+.tw-result-title.is-lose { color: #dc2626; }
+.tw-result-stats { font-size: 15px; color: #334155; line-height: 2; margin-bottom: 12px; }
+.tw-nemesis-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0 16px;
+}
+.tw-nemesis-chip {
+  border: 1px solid rgba(251, 146, 60, 0.5);
+  background: rgba(255, 237, 213, 0.7);
+  color: #9a3412;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tw-nemesis-chip:hover { background: rgba(254, 215, 170, 0.9); }
+.tw-result-btns { display: flex; gap: 10px; justify-content: center; }
+.tw-result-btns button {
+  padding: 12px 22px;
+  border: none;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tw-againbtn { background: linear-gradient(135deg, #60a5fa, #818cf8); color: #fff; }
+.tw-tolobbybtn { background: rgba(255, 255, 255, 0.7); color: #334155; border: 1px solid rgba(148, 163, 184, 0.4) !important; }
+
+/* ---------- 傍晚 / 深夜模式：加深玻璃底色，保证文字按钮可读 ---------- */
+body[data-time-theme="evening"] .tw-glass,
+body[data-time-theme="evening"] .tw-statusbar,
+body[data-time-theme="evening"] .tw-opt,
+body[data-time-theme="evening"] .tw-backbtn,
+body[data-time-theme="evening"] .tw-iconbtn {
+  background: rgba(255, 251, 245, 0.72);
+  color: #292524;
+}
+body[data-time-theme="night"] .tw-glass,
+body[data-time-theme="night"] .tw-statusbar,
+body[data-time-theme="night"] .tw-opt,
+body[data-time-theme="night"] .tw-backbtn,
+body[data-time-theme="night"] .tw-iconbtn {
+  background: rgba(241, 245, 249, 0.78);
+  color: #e2e8f0;
+}
+body[data-time-theme="night"] .tw-word,
+body[data-time-theme="night"] .tw-monster-name,
+body[data-time-theme="night"] .tw-h1,
+body[data-time-theme="night"] .tw-game-title,
+body[data-time-theme="night"] .tw-opt { color: #f1f5f9; }
+body[data-time-theme="night"] .tw-phonetic,
+body[data-time-theme="night"] .tw-game-meta,
+body[data-time-theme="night"] .tw-fogmask { color: #94a3b8; }
+body[data-time-theme="night"] .tw-relic-overlay { background: rgba(15, 23, 42, 0.45); }
+
+/* ---------- 移动端：单手友好，选项区贴底大按钮 ---------- */
+@media (max-width: 768px) {
+  .tw-app { padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .tw-statusbar { font-size: 12px; padding: 7px 10px; gap: 6px; }
+  .tw-word { font-size: 26px; }
+  .tw-opt { min-height: 60px; font-size: 15px; }
+  .tw-relic-grid { grid-template-columns: 1fr; }
+  .tw-gamelist { grid-template-columns: 1fr; }
+}
+
+/* ---------- 减弱动效 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .tw-monster.tw-hit,
+  .tw-app.tw-hurtflash .tw-stage,
+  .tw-critfloat { animation: none; }
+}
