@@ -40,7 +40,7 @@
   function render(container) {
     root = container; root.innerHTML = ''; closeAll();
     app = h('div', 'tw-app'); root.appendChild(app);
-    var st = E().getState();
+    var st = E().getState() || { phase: 'idle', monster: null, combat: null, relics: [], chapter: 1 };
     var ph = st.phase;
     if (ph === 'idle') lobby(app);
     else if (ph === 'bet_select') betSelect(app, st);
@@ -181,7 +181,7 @@
     function tick() {
       if (!app || !app.isConnected) { S.raf = 0; return; }
       var cs = E().getState().combat;
-      if (!cs) { S.raf = 0; return; }
+      if (!cs || !cs.monster) { S.raf = 0; return; }
       af.style.width = (cs.atkProgress * 100) + '%';
       mf.style.width = Math.max(0, cs.monster.hp / cs.monster.maxHp * 100) + '%';
       sf.style.width = Math.min(100, (cs.letterCombo || 0) * 5) + '%';

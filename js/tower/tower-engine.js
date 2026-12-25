@@ -196,8 +196,10 @@
   function on(fn) { listeners.push(fn); }
   function off(fn) { listeners = listeners.filter(function (f) { return f !== fn; }); }
   function getState() {
-    var snap = TC ? TC.getSnapshot() : {};
-    return Object.assign({}, state, { combat: snap });
+    var snap = TC ? TC.getSnapshot() : null;
+    var out = Object.assign({}, state);
+    if (snap) out.combat = snap;
+    return out;
   }
   function startNewRun(bookKey) {
     state.phase = 'bet_select'; state.maxHp = 20; state.hp = 20; state.shield = 0;
