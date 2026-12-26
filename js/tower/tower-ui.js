@@ -207,6 +207,8 @@
     }
     if (t === 'player_defeated') {
       clearUiTimers();
+      var cbtn = q('.tower-continue-btn');
+      if (cbtn) cbtn.remove();
       updHud();
       flash('hurt');
       shake();
@@ -630,15 +632,29 @@
     clearUiTimers();
     var bz = q('#tw-bz');
     if (!bz) return;
-    var old = bz.querySelector('.tower-reveal-banner');
+    var host = bz.querySelector('.tower-question-box') || bz;
+    var old = host.querySelector('.tower-reveal-banner');
     if (old) old.remove();
-    var keys = qa('.tower-rune-key');
-    for (var i = 0; i < keys.length; i++) keys[i].disabled = true;
-    var b = h('div', 'tower-reveal-banner',
-      '<div class="tower-reveal-word">' + p.word + '</div>' +
-      '<div class="tower-reveal-cn">' + (p.meaning || '') + '</div>' +
-      '<div class="tower-reveal-hint">' + (p.exempt ? '🎲 命运魔骰触发：豁免惩罚并反击！' : '破招受击 · 已记入宿敌错词本') + '</div>');
-    bz.appendChild(b);
+    var wb = host.querySelector('.tower-word-box');
+    if (wb) wb.classList.remove('is-hidden');
+    var pad = host.querySelector('.tower-rune-pad');
+    if (pad) pad.style.display = 'none';
+    var skip = host.querySelector('.tower-skip-btn');
+    if (skip) skip.disabled = true;
+    var b = h('div', 'tower-reveal-banner');
+    var head = h('div', 'tower-reveal-head');
+    head.appendChild(h('span', 'tower-reveal-word', p.word));
+    if (p.phonetic) head.appendChild(h('span', 'tower-reveal-phonetic', p.phonetic));
+    var rp = h('button', 'tower-replay-btn', '🔊 重听 [R]');
+    rp.onclick = function () { if (A && A.speakWord) A.speakWord(p.word); };
+    head.appendChild(rp);
+    b.appendChild(head);
+    b.appendChild(h('div', 'tower-reveal-cn', p.meaning || ''));
+    b.appendChild(h('div', 'tower-reveal-hint', p.exempt ? '🎲 命运魔骰触发：豁免惩罚并反击！' : '破招受击 · 已记入宿敌错词本'));
+    var btn = h('button', 'tower-continue-btn', '记住了，继续战斗 [Enter / 空格]');
+    btn.onclick = function () { E.continueAfterFail(); };
+    b.appendChild(btn);
+    host.appendChild(b);
     if (A && A.speakWord) A.speakWord(p.word);
   }
 
@@ -856,6 +872,15 @@
     }
     if (ph !== 'combat') return;
     if (e.key === 'Shift') { E.usePotion(); return; }
+    if (s.waitingContinue) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        E.continueAfterFail();
+      } else if (e.key === 'r' || e.key === 'R') {
+        if (A && A.speakWord && s.question && s.question.word) A.speakWord(s.question.word);
+      }
+      return;
+    }
     if (e.key === ' ') {
       e.preventDefault();
       if (s.player && s.player.soul >= TD.MAX_SOUL) E.useSoulBurst();

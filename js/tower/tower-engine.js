@@ -11,6 +11,7 @@
   var turnTimer = null;     /* 回合切换缓冲 */
   var deathTimer = null;    /* 击杀消散缓冲 */
   var quizLocked = false;   /* 防重入锁 */
+  var failReadyAt = 0;      /* 防误触缓冲时间戳 */
 
   var FALLBACK_WORDS = [
     { word: 'blade', cn: '刀刃；剑锋', phonetic: '/bleɪd/' },
@@ -147,7 +148,7 @@
       var copy = {};
       for (var k in state) {
         if (!Object.prototype.hasOwnProperty.call(state, k)) continue;
-        if (k === 'allWords' || k === 'relicAfter') continue;
+        if (k === 'allWords' || k === 'relicAfter' || k === 'waitingContinue') continue;
         copy[k] = state[k];
       }
       localStorage.setItem(TD.SAVE_KEY, JSON.stringify({ version: TD.SAVE_VERSION, state: copy }));
@@ -176,7 +177,7 @@
         soul: 0, potions: TD.POTION_MAX, potionHeal: TD.POTION_HEAL
       },
       gold: TD.START_GOLD, relics: [], wrongWords: [], nemesisWords: [],
-      bounty: 'none', monster: null, question: null,
+      bounty: 'none', monster: null, question: null, waitingContinue: false,
       relicOffer: null, supplyOffer: null, shop: null,
       pendingSoul: 0, lastRewardGold: 0, lastWord: '', allWords: []
     };
@@ -353,6 +354,7 @@
     clearAllTimers();
     quizLocked = false;
     state.phase = 'combat';
+    state.waitingContinue = false;
     state.player.shield = 0;
     var node = CHAPTERS[state.chapter - 1].nodes[state.stage - 1];
     var defId = node.monster || node.elite;
@@ -365,6 +367,7 @@
     clearAllTimers();
     quizLocked = false;
     state.question = null;
+    state.waitingContinue = false;
     state.phase = 'bounty_select';
     emit('phase_change', { phase: 'bounty_select' });
   }
@@ -516,6 +519,7 @@
     emit('question_failed', {
       word: q.word,
       meaning: q.cn,
+      phonetic: q.phonetic || '',
       exempt: exempt,
       correctIndex: q.kind === 'quiz' ? q.correctIndex : -1,
       chosenIndex: chosenIndex
@@ -538,11 +542,17 @@
       }
       if (state.player.hp <= 0) return;
     }
-    if (failTimer) clearTimeout(failTimer);
-    failTimer = setTimeout(function () {
-      failTimer = null;
-      advanceTurn();
-    }, 1450);
+    state.waitingContinue = true;
+    failReadyAt = Date.now() + 350;
+  }
+
+  function continueAfterFail() {
+    if (!state || state.phase !== 'combat' || !state.waitingContinue) return false;
+    if (Date.now() < failReadyAt) return false;
+    if (!state.player || state.player.hp <= 0) return false;
+    state.waitingContinue = false;
+    advanceTurn();
+    return true;
   }
 
   function scheduleNextTurn(ms) {
@@ -555,6 +565,7 @@
 
   function advanceTurn() {
     if (!state || state.phase !== 'combat' || !state.monster) return;
+    state.waitingContinue = false;
     var m = state.monster;
     if (m.hp <= 0 || state.player.hp <= 0) return;
     if (m.burn > 0) {
@@ -627,6 +638,7 @@
   function monsterDefeated() {
     clearAllTimers();
     quizLocked = true;
+    state.waitingContinue = false;
     state.question = null;
     var m = state.monster;
     if (hasRelic('watch')) healPlayer(relic('watch').heal || 2);
@@ -871,6 +883,7 @@
     try {
       var s = JSON.parse(localStorage.getItem(TD.SAVE_KEY));
       state = s.state;
+      state.waitingContinue = false;
       state.wrongWords = (state.wrongWords || []).map(function (w) {
         return typeof w === 'string' ? { word: w, cn: '？', phonetic: '' } : w;
       });
@@ -913,6 +926,7 @@
   function playerDefeated() {
     clearAllTimers();
     quizLocked = true;
+    state.waitingContinue = false;
     state.question = null;
     emit('player_defeated', {});
     deathTimer = setTimeout(function () {
@@ -938,6 +952,7 @@
     inputLetter: inputLetter,
     submitQuizOption: submitQuizOption,
     skipQuestion: skipQuestion,
+    continueAfterFail: continueAfterFail,
     getRunePadLetters: getRunePadLetters,
     usePotion: usePotion,
     chooseSupply: chooseSupply,

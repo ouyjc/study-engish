@@ -150,11 +150,16 @@
 .tower-quiz-opt.is-disabled{opacity:.38;cursor:not-allowed;}
 
 /* 破招正解条 */
-.tower-reveal-banner{margin-top:8px;padding:10px 14px;border-radius:10px;background:rgba(45,16,22,.92);border:1px solid var(--tw-crimson);text-align:center;animation:tw-toastin .25s ease;}
+.tower-reveal-banner{margin-top:8px;padding:12px 14px;border-radius:12px;background:rgba(38,14,22,.95);border:1px solid rgba(220,38,38,.78);text-align:center;animation:tw-toastin .22s ease;}
 @keyframes tw-toastin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.tower-reveal-word{font-size:22px;font-weight:800;color:#fca5a5;letter-spacing:.04em;}
-.tower-reveal-cn{font-size:13px;color:#e8d8b8;margin-top:2px;}
-.tower-reveal-hint{font-size:11px;color:#b8a890;margin-top:4px;}
+.tower-reveal-head{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;}
+.tower-reveal-word{font-size:24px;font-weight:800;color:#fff1f2;letter-spacing:.04em;text-shadow:0 0 10px rgba(248,113,113,.5);}
+.tower-reveal-phonetic{font-size:13px;color:#d6c4b0;}
+.tower-reveal-cn{font-size:15px;font-weight:600;color:#f5e6c8;margin-top:5px;}
+.tower-reveal-hint{font-size:11px;color:#c2b298;margin-top:4px;}
+.tower-continue-btn{margin-top:10px;padding:8px 20px;border-radius:10px;border:1px solid var(--tw-gold);background:linear-gradient(180deg,rgba(78,58,24,.96),rgba(44,32,14,.96));color:#fff7e0;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(212,175,55,.28);transition:transform .1s ease,box-shadow .15s ease;}
+.tower-continue-btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(212,175,55,.48);}
+.tower-continue-btn:active{transform:scale(.97);}
 
 /* 4. 战前悬赏与战后界面 */
 .tower-bounty-panel,.tower-supply-panel,.tower-reward-panel,.tower-branch-panel,.tower-camp-panel,.tower-result-panel,.tower-shop-panel{width:min(620px,94%);margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 14px;border:1px solid rgba(212,175,55,.4);border-radius:16px;background:rgba(16,13,22,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-height:calc(100dvh - 104px);overflow-y:auto;}
