@@ -213,6 +213,7 @@
     initMonster(defId);
     emit('phase_change', { phase: 'combat' });
     emit('turn_start', { intent: intentLabel() });
+    prepareMonsterAttack();
     saveRun();
   }
   function chooseBounty(bountyId) {
@@ -227,17 +228,43 @@
 
   function selectAction(actionId) {
     if (state.phase !== 'combat' || quizLocked) return;
-    if (actionId === 'soul_burst') {
-      if (state.player.soul < SK.soul_burst.soulCost) return;
-      state.player.soul -= SK.soul_burst.soulCost;
-      state.question = { kind: 'combo', skill: 'soul_burst', idx: 0, hits: 0, word: null };
-      nextComboWord();
+    if (actionId === 'soul_burst') { useSoulBurst(); return; }
+  }
+
+  function useSoulBurst() {
+    if (state.phase !== 'combat' || quizLocked) return;
+    if (state.player.soul < SK.soul_burst.soulCost) return;
+    state.player.soul -= SK.soul_burst.soulCost;
+    clearQuizTimer();
+    var dmg = SK.soul_burst.hitDmg + state.player.atkBonus + (hasRelic('sword') ? relic('sword').dmgAdd : 0);
+    emit('soul_burst_hit', { dmg: dmg });
+    dealToMonster(dmg, 'soul_burst', false);
+    if (state.monster.hp <= 0) return;
+    endPlayerAction();
+  }
+
+  function prepareMonsterAttack() {
+    var m = state.monster;
+    if (m.stun > 0) {
+      var w = drawWord(false);
+      state.question = {
+        kind: 'spell', mode: 'punish', word: w.word, cn: w.cn, phonetic: w.phonetic,
+        display: w.word, mask: new Array(w.word.length).fill(true), typed: '', strikes: 0,
+        maxStrikes: TD.MAX_STRIKES, hideEnglish: false, scrambled: false
+      };
+      emit('question_ready', { kind: 'spell', mode: 'punish' });
       return;
     }
-    var w = drawWord(hasTrait('nemesis'));
-    if (actionId === 'guard') { makeQuiz(w); emit('question_ready', { kind: 'quiz' }); return; }
-    makeSpelling(w, actionId);
-    emit('question_ready', { kind: 'spelling', skill: actionId });
+    var it = curIntent();
+    if (it === 'heavy') {
+      var w2 = drawWord(hasTrait('nemesis'));
+      makeQuiz(w2);
+      emit('question_ready', { kind: 'quiz', mode: 'parry' });
+      return;
+    }
+    var w3 = drawWord(hasTrait('nemesis'));
+    makeSpelling(w3, 'counter');
+    emit('question_ready', { kind: 'spell', mode: 'counter' });
   }
 
   function nextComboWord() {
@@ -283,22 +310,23 @@
   function finishSpelling(perfect) {
     var q = state.question;
     quizLocked = true;
-    var skill = q.skill;
-    if (skill === 'strike') {
-      var dmg = perfect ? SK.strike.critDmg : Math.floor(SK.strike.baseDmg * 0.75);
-      if (perfect) state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + SK.strike.soulGain);
-      dealToMonster(dmg, 'strike', perfect);
-      if (perfect && hasRelic('quill')) dealToMonster(relic('quill').dmg, 'quill', false);
-    } else if (skill === 'heavy') {
-      var d = SK.heavy.baseDmg;
-      if (state.monster.stun > 0) d = Math.round(d * SK.heavy.stunMult);
-      state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + SK.heavy.soulGain);
-      state.gold += SK.heavy.goldBonus;
-      dealToMonster(d, 'heavy', perfect, true);
-      if (hasRelic('ink')) state.monster.burn = relic('ink').burnTurns;
-      if (perfect && hasRelic('quill')) dealToMonster(relic('quill').dmg, 'quill', false);
+    var m = state.monster;
+    var it = curIntent();
+    if (perfect) {
+      var dmg = SK.strike.critDmg;
+      if (m.stun > 0) dmg = Math.round(dmg * 1.5);
+      state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + SK.strike.soulGain);
+      dealToMonster(dmg, 'strike', true);
+      if (hasRelic('quill')) dealToMonster(relic('quill').dmg, 'quill', false);
+      if (m.stun > 0) m.stun = 0;
+      endPlayerAction();
+    } else {
+      var d2 = Math.floor(SK.strike.baseDmg * 0.75);
+      dealToMonster(d2, 'strike', false);
+      if (it === 'shield') m.shield += 5;
+      else hurtPlayer(Math.max(1, Math.floor(m.atk / 2)), 'counter');
+      endPlayerAction();
     }
-    endPlayerAction();
   }
 
   function comboHit() {
@@ -324,25 +352,18 @@
     clearQuizTimer();
     var ok = idx === q.correctIndex;
     if (ok) {
-      state.player.shield += SK.guard.shield;
-      emit('player_attack', { skill: 'guard', shield: SK.guard.shield });
-      var it = curIntent();
-      if (it === 'heavy') {
-        /* 极限弹反 */
-        var dmg = SK.guard.parryDmg;
-        var stun = hasRelic('hourglass') ? relic('hourglass').stunTurns : SK.guard.parryStun;
-        state.monster.stun = stun;
-        state.monster.intentIdx++; /* 打断大招 */
-        emit('parry_success', { dmg: dmg, stun: stun });
-        dealToMonster(dmg, 'parry', false);
-        if (hasRelic('ring')) healPlayer(relic('ring').heal);
-        if (hasRelic('bracer')) dealToMonster(relic('bracer').dmg, 'thunder', false);
-      }
+      var dmg = SK.guard.parryDmg;
+      var stun = hasRelic('hourglass') ? relic('hourglass').stunTurns : SK.guard.parryStun;
+      state.monster.stun = stun;
+      state.monster.intentIdx++;
+      emit('parry_success', { dmg: dmg, stun: stun });
+      dealToMonster(dmg, 'parry', false);
+      if (hasRelic('ring')) healPlayer(relic('ring').heal);
+      if (hasRelic('bracer')) dealToMonster(relic('bracer').dmg, 'thunder', false);
+      endPlayerAction();
     } else {
       failQuestion();
-      return;
     }
-    endPlayerAction();
   }
 
   function skipQuestion() {
@@ -359,13 +380,14 @@
     var w = { word: q.word, meaning: q.cn };
     if (state.wrongWords.indexOf(q.word) === -1) state.wrongWords.push(q.word);
     if (hasTrait('nemesis') && state.nemesisWords.indexOf(q.word) === -1) state.nemesisWords.push(q.word);
-    /* 命运魔骰 40% 免罚 */
     if (hasRelic('dice') && Math.random() < relic('dice').chance) {
       dealToMonster(relic('dice').dmg, 'dice', false);
       emit('question_failed', { word: w.word, meaning: w.meaning, exempt: true });
     } else {
       emit('question_failed', { word: w.word, meaning: w.meaning, exempt: false });
-      if (q.skill === 'heavy') hurtPlayer(SK.heavy.failDmg, 'counter');
+      var it = curIntent();
+      if (it === 'shield') state.monster.shield += 10;
+      else hurtPlayer(state.monster.atk, it);
       if (state.bounty === 'death') hurtPlayer(BOUNTIES.death.failHp, 'bounty');
     }
     clearFailTimer();
@@ -626,14 +648,16 @@
   function getRunePadLetters() {
     var q = state.question;
     if (!q || !q.word) return [];
-    var letters = [q.word[0]];
+    var needed = [];
+    for (var i = 0; i < q.word.length; i++) if (q.mask[i] && needed.indexOf(q.word[i]) === -1) needed.push(q.word[i]);
     var alpha = 'abcdefghijklmnopqrstuvwxyz';
-    var maxTries = 50, i, c;
-    while (letters.length < 4 && maxTries-- > 0) {
-      c = alpha[Math.floor(Math.random() * 26)];
-      if (letters.indexOf(c) === -1) letters.push(c);
+    var distract = [];
+    var maxTries = 50;
+    while (distract.length < 8 - needed.length && maxTries-- > 0) {
+      var c = alpha[Math.floor(Math.random() * 26)];
+      if (needed.indexOf(c) === -1 && distract.indexOf(c) === -1) distract.push(c);
     }
-    return shuffle(letters);
+    return shuffle(needed.concat(distract));
   }
 
   /* =====  Run 生命周期 ===== */
@@ -676,6 +700,7 @@
     abortRun: abortRun,
     chooseBounty: chooseBounty,
     selectAction: selectAction,
+    useSoulBurst: useSoulBurst,
     inputLetter: inputLetter,
     submitQuizOption: submitQuizOption,
     skipQuestion: skipQuestion,
