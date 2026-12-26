@@ -9,7 +9,11 @@
   function q(s) { return root ? root.querySelector(s) : null; }
   function qa(s) { return root ? root.querySelectorAll(s) : null; }
   function st() { return E.getState() || { phase: 'idle' }; }
-  function asset(k) { return TD.ASSETS[k] || ''; }
+  function asset(k) {
+    var parts = String(k).split('.'), cur = TD.ASSETS;
+    for (var i = 0; i < parts.length && cur; i++) cur = cur[parts[i]];
+    return cur || '';
+  }
   function icon(n) { return '<img src="' + asset('icons.' + n) + '" alt="">'; }
   function relicOf(id) { for (var i = 0; i < TD.RELICS.length; i++) if (TD.RELICS[i].id === id) return TD.RELICS[i]; return null; }
   function clearQuizT() { if (quizTimer) { clearInterval(quizTimer); quizTimer = null; } }
@@ -76,16 +80,19 @@
     var stage = h('div', 'tower-stage-bg' + (ph === 'combat' && s.stage === 5 ? ' is-boss' : '') + (ph === 'combat' && s.monster && s.monster.phase2 ? ' is-phase2' : ''));
     stage.style.backgroundImage = 'url(' + bg + ')';
     root.appendChild(stage);
-    if (ph === 'idle') drawLobby();
-    else if (ph === 'bounty_select') drawBounty();
-    else if (ph === 'combat') drawCombat();
-    else if (ph === 'supply_reward') drawSupply();
-    else if (ph === 'chest_reward') drawChest();
-    else if (ph === 'branch') drawBranch();
-    else if (ph === 'camp') drawCamp();
-    else if (ph === 'shop') drawShop();
-    else if (ph === 'victory' || ph === 'defeat') drawResult();
-    if (ph !== 'idle') { root.appendChild(hud()); root.appendChild(statusStrip()); }
+    if (ph === 'idle') { drawLobby(); }
+    else {
+      root.appendChild(hud());
+      root.appendChild(statusStrip());
+      if (ph === 'bounty_select') drawBounty();
+      else if (ph === 'combat') drawCombat();
+      else if (ph === 'supply_reward') drawSupply();
+      else if (ph === 'chest_reward') drawChest();
+      else if (ph === 'branch') drawBranch();
+      else if (ph === 'camp') drawCamp();
+      else if (ph === 'shop') drawShop();
+      else if (ph === 'victory' || ph === 'defeat') drawResult();
+    }
   }
 
   /* ===== HUD 与状态条 ===== */
@@ -210,8 +217,8 @@
     ar.appendChild(h('div', 'tower-vfx-layer'));
     root.appendChild(ar);
     var bz = h('div', 'tower-bottom-zone'); bz.id = 'tw-bz';
-    renderSkills();
     root.appendChild(bz);
+    renderSkills();
   }
   function intentText() {
     var s = st(), m = s.monster;
