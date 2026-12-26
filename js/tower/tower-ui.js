@@ -60,7 +60,7 @@
     if (t === 'monster_defeated') { monAnim('is-dying'); if (A) A.play('victory'); return; }
     if (t === 'execute_kill') { floatNum('处决 +' + p.gold, 'is-execute'); return; }
     if (t === 'parry_success') { floatNum('弹反!' , 'is-parry'); flash('parry'); return; }
-    if (t === 'soul_burst_hit') { vfx('slash'); floatNum('-' + p.dmg, 'is-crit'); monAnim('is-hit'); if (A) A.play('slash'); updMonster(); return; }
+    if (t === 'soul_burst_hit') { vfx('thunder'); floatNum('-' + p.dmg, 'is-crit'); monAnim('is-hit'); if (A) A.play('thunder'); updMonster(); return; }
     if (t === 'burn_tick') { floatNum('-' + p.dmg, 'is-normal'); updMonster(); return; }
     if (t === 'monster_shield') { updMonster(); return; }
     if (t === 'potion_used') { updHud(); if (A) A.play('heal'); return; }
@@ -131,6 +131,13 @@
       sb.appendChild(o);
     }
     el.appendChild(sb);
+    /* 魂火爆发按钮 */
+    var soul = s.player.soul;
+    var ready = soul >= 3;
+    var bb = h('button', 'tower-soul-burst-btn' + (ready ? ' is-ready' : ' is-disabled'),
+      '🔥 魂火爆发 <span class="tower-key">Space</span>' + (ready ? '' : ' (' + soul + '/3)'));
+    bb.onclick = function () { if (ready) E.useSoulBurst(); };
+    el.appendChild(bb);
     return el;
   }
   function updHud() {
@@ -218,7 +225,8 @@
     root.appendChild(ar);
     var bz = h('div', 'tower-bottom-zone'); bz.id = 'tw-bz';
     root.appendChild(bz);
-    renderSkills();
+    /* 进战立即渲染题目，不再等点击 */
+    if (s.question) renderQuestion();
   }
   function intentText() {
     var s = st(), m = s.monster;
@@ -274,10 +282,30 @@
     if (!bz || !qn) return;
     bz.innerHTML = '';
     var box = h('div', 'tower-question-box');
+    /* 顶部状态条：容错心 + 反击类型 + 跳过 */
+    var meta = h('div', 'tower-q-meta');
+    var stk = h('span', 'tower-strikes');
+    for (var i = 0; i < (qn.maxStrikes || 3); i++) stk.appendChild(h('span', 'tower-strike' + (i < (qn.strikes || 0) ? ' is-broken' : '')));
+    meta.appendChild(stk);
+    var sk = s.question.skill || '';
+    var m = s.monster || {};
+    if (sk === 'punish') meta.appendChild(h('span', 'tower-q-warn', '⚡ 眩晕追击 ×1.5'));
+    else if (sk === 'parry') meta.appendChild(h('span', 'tower-q-warn', '🛡️ 红字重击·限时弹反'));
+    else if (sk === 'counter') meta.appendChild(h('span', 'tower-q-warn', '⚔️ 破招反击' + ((m.traits || []).length ? ' · ' + m.traits.join('/') : '')));
+    var skipBtn = h('button', 'tower-skip-btn', '跳过 [Esc]');
+    skipBtn.onclick = function () { E.skipQuestion(); };
+    meta.appendChild(skipBtn);
+    box.appendChild(meta);
     if (qn.kind === 'quiz') { box.appendChild(quizTimerBar()); box.appendChild(quizBody(qn)); }
     else box.appendChild(spellBody(qn));
     bz.appendChild(box);
     if (A) A.speakWord(qn.word);
+    /* flash 词条：1.2s 后隐藏英文原词，保留中文/字母槽/符文盘 */
+    if (qn.hideEnglish) {
+      setTimeout(function () {
+        var wb = q('.tower-word-box'); if (wb) wb.classList.add('is-hidden');
+      }, 1200);
+    }
   }
   function quizTimerBar() {
     var s = st(), qn = s.question;
@@ -318,15 +346,7 @@
   }
   function spellBody(qn) {
     var el = h('div');
-    var meta = h('div', 'tower-q-meta');
-    var stk = h('span', 'tower-strikes');
-    for (var i = 0; i < qn.maxStrikes; i++) stk.appendChild(h('span', 'tower-strike' + (i < qn.strikes ? ' is-broken' : '')));
-    meta.appendChild(stk);
-    if (qn.kind === 'combo') meta.appendChild(h('span', 'tower-q-warn', '魂火连斩 ' + (qn.idx + 1) + '/3'));
-    var sk = h('button', 'tower-skip-btn', '跳过 [Esc]');
-    sk.onclick = function () { E.skipQuestion(); };
-    meta.appendChild(sk);
-    el.appendChild(meta);
+    /* 单词提示卡 */
     var wb = h('div', 'tower-word-box' + (qn.hideEnglish ? ' is-hidden' : ''));
     wb.appendChild(h('span', 'tower-word-en', qn.display));
     if (qn.phonetic) wb.appendChild(h('span', 'tower-word-phonetic', qn.phonetic));
@@ -340,6 +360,7 @@
       qn.display.split('').forEach(function (c) { sc.appendChild(h('span', 'tower-scramble-chip', c === ' ' ? '␣' : c)); });
       el.appendChild(sc);
     }
+    /* 全部字母槽 */
     var sl = h('div', 'tower-slots');
     for (var j = 0; j < qn.mask.length; j++) {
       var cls = 'tower-slot';
@@ -348,6 +369,7 @@
       sl.appendChild(h('span', cls, qn.mask[j] ? (qn.typed[j] || '') : qn.display[j]));
     }
     el.appendChild(sl);
+    /* 完整 8 键符文盘 */
     var pad = h('div', 'tower-rune-pad');
     E.getRunePadLetters().forEach(function (ch) {
       var k = h('button', 'tower-rune-key', ch.toUpperCase());
@@ -521,12 +543,10 @@
     }
     if (ph !== 'combat') return;
     if (e.key === 'Shift') { E.usePotion(); return; }
-    var qn = s.question;
-    if (!qn) {
-      if (e.key >= '1' && e.key <= '4') E.selectAction(['strike', 'guard', 'heavy', 'soul_burst'][+e.key - 1]);
-      return;
-    }
+    if (e.key === ' ') { e.preventDefault(); if (s.player.soul >= 3) E.useSoulBurst(); return; }
     if (e.key === 'Escape') { E.skipQuestion(); return; }
+    var qn = s.question;
+    if (!qn) return;
     if (qn.kind === 'quiz') { if (e.key >= '1' && e.key <= '4') E.submitQuizOption(+e.key - 1); return; }
     if (/^[a-zA-Z]$/.test(e.key)) E.inputLetter(e.key);
   }
