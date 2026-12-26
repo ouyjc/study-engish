@@ -812,9 +812,9 @@
 
   App.pages.register({
     id: 'games',
-    title: '英语小游戏',
-    icon: '🎮',
-    hidden: true, /* 不在侧边栏/手机底部导航显示，仅首页第 4 个泡泡进入 */
+    title: '词塔试炼',
+    icon: '🗼',
+    hidden: false, /* 在侧边栏/手机底部导航显示 */
     render: function (main) {
       main.innerHTML = '<p style="padding:24px;text-align:center;color:#999">游戏加载中...</p>';
       var seq = App._renderSeq;

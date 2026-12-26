@@ -1,6 +1,6 @@
 /* 词塔 UI v5：阶段渲染 + 事件联动 + rAF 只改宽度/类名 */
 (function () {
-  var root = null, app = null, S = { bookId: null, muted: false, keyHandler: null, quizIv: null, raf: 0 };
+  var root = null, app = null, S = { bookId: null, muted: false, keyHandler: null, quizIv: null, raf: 0, bound: false, lastPhase: null };
   function D() { return window.TowerData; } function A() { return window.TowerAudio; } function E() { return window.TowerEngine; }
   function h(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -39,6 +39,7 @@
   /* ===== 渲染入口 ===== */
   function render(container) {
     root = container; root.innerHTML = ''; closeAll();
+    if (!S.bound) { S.bound = true; init(); }
     app = h('div', 'tw-app'); root.appendChild(app);
     var st = E().getState() || { phase: 'idle', monster: null, combat: null, relics: [], chapter: 1 };
     var ph = st.phase;
@@ -267,6 +268,7 @@
     var t = ev.type, p = ev.payload || {}, st = ev.state || E().getState();
     if (t === 'bet_select' || t === 'bet_quiz' || t === 'combat' || t === 'reward' || t === 'branch' || t === 'camp' || t === 'victory' || t === 'defeat' || t === 'abort') {
       clearTimers(); render(root);
+      S.lastPhase = st.phase;
       if (t === 'combat') { A().playBgm(st.monster && st.monster.type === 'boss' ? 'boss' : 'battle'); }
       if (t === 'victory') A().play('victory'); if (t === 'defeat') A().play('defeat');
       return;
