@@ -292,14 +292,49 @@ body[data-sky="night"] .rv-sentence-cn {
 /* 次级提示标签（同根词/反义词） → 可读浅灰 */
 body[data-sky="night"] .related-label,
 body[data-sky="night"] .ant-label {
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
-/* 同根词/反义词胶囊按钮保持浅底深字不动，仅确保文字可读 */
+/* 通用拓展词胶囊 → 深色半透明底 + 亮白文字 + 细边框 */
 body[data-sky="night"] .related-tag,
-body[data-sky="night"] .ant-tag,
 body[data-sky="night"] .rv-tag {
-  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.85) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(148, 163, 184, 0.4) !important;
+}
+body[data-sky="night"] .related-tag:hover,
+body[data-sky="night"] .rv-tag:hover {
+  background: rgba(51, 65, 85, 0.9) !important;
+}
+
+/* 反义词胶囊 → 深暖红半透明底 + 亮暖白字 */
+body[data-sky="night"] .ant-tag {
+  background: rgba(124, 45, 18, 0.55) !important;
+  color: #ffedd5 !important;
+  border: 1px solid rgba(251, 146, 60, 0.55) !important;
+}
+body[data-sky="night"] .ant-tag:hover {
+  background: rgba(154, 52, 18, 0.65) !important;
+}
+
+/* 近义词/同义词胶囊 → 深青绿半透明底 + 亮薄荷白字 */
+body[data-sky="night"] .syn-tag {
+  background: rgba(6, 78, 59, 0.55) !important;
+  color: #d1fae5 !important;
+  border: 1px solid rgba(52, 211, 153, 0.5) !important;
+}
+body[data-sky="night"] .syn-tag:hover {
+  background: rgba(6, 95, 70, 0.65) !important;
+}
+
+/* 同根词/派生词胶囊 → 深靛蓝半透明底 + 亮冰蓝字 */
+body[data-sky="night"] .related-tag {
+  background: rgba(30, 58, 138, 0.55) !important;
+  color: #dbeafe !important;
+  border: 1px solid rgba(96, 165, 250, 0.5) !important;
+}
+body[data-sky="night"] .related-tag:hover {
+  background: rgba(30, 64, 175, 0.65) !important;
 }
 
 /* 阶段标签 → 浅灰 */
