@@ -245,7 +245,74 @@ body[data-sky="night"] h1 {
   display: none !important;
 }
 
-/* ---------- 减弱动效 ---------- */
+/* ---------- 7. 夜间主题：背单词/复习卡片文字高对比度修复 ---------- */
+
+/* 卡片本身：加深半透明底色，提升文字对比度，同时保持星空通透感 */
+body[data-sky="night"] .card.quiz-card,
+body[data-sky="night"] .review-card {
+  background: rgba(10, 16, 32, 0.55);
+}
+
+/* 主单词大字 → 高对比度亮白 */
+body[data-sky="night"] .quiz-word,
+body[data-sky="night"] .rv-word {
+  color: #f8fafc;
+}
+
+/* 音标 → 柔和浅灰白 */
+body[data-sky="night"] .quiz-phonetic {
+  color: #cbd5e1;
+}
+
+/* 中文释义 → 清晰浅白/浅灰 */
+body[data-sky="night"] .answer-meaning,
+body[data-sky="night"] .rv-meaning {
+  color: #e2e8f0;
+}
+
+/* 英文例句 → 柔和浅灰白 */
+body[data-sky="night"] .answer-sentence,
+body[data-sky="night"] .rv-sentence-en {
+  color: #cbd5e1;
+}
+
+/* 例句中的单词下划线/高亮 → 半透明浅色 */
+body[data-sky="night"] .answer-sentence .word-link,
+body[data-sky="night"] .rv-sentence-en .word-link {
+  border-bottom-color: rgba(203, 213, 225, 0.45);
+  color: #cbd5e1;
+}
+
+/* 例句中文翻译 → 浅灰 */
+body[data-sky="night"] .answer-sentence-cn,
+body[data-sky="night"] .rv-sentence-cn {
+  color: #94a3b8;
+}
+
+/* 次级提示标签（同根词/反义词） → 可读浅灰 */
+body[data-sky="night"] .related-label,
+body[data-sky="night"] .ant-label {
+  color: #94a3b8;
+}
+
+/* 同根词/反义词胶囊按钮保持浅底深字不动，仅确保文字可读 */
+body[data-sky="night"] .related-tag,
+body[data-sky="night"] .ant-tag,
+body[data-sky="night"] .rv-tag {
+  color: #cbd5e1;
+}
+
+/* 阶段标签 → 浅灰 */
+body[data-sky="night"] .stage-tag {
+  color: #94a3b8;
+}
+
+/* 进度文字 → 浅灰 */
+body[data-sky="night"] .quiz-progress {
+  color: #94a3b8;
+}
+
+/* 减弱动效 */
 @media (prefers-reduced-motion: reduce) {
   .portal-bubble { animation: none; }
   /* Canvas 天象在 reduced-motion 下由 js 端渲染单帧静态画面 */
