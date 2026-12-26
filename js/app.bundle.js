@@ -793,7 +793,6 @@
     _gamesLoading = loadCss('css/tower.css?v=1')
       .then(function () { return loadScript('js/tower/tower-data.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-audio.js?v=1'); })
-      .then(function () { return loadScript('js/tower/tower-combat.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-engine.js?v=1'); })
       .then(function () { return loadScript('js/tower/tower-ui.js?v=1'); })
       .then(function () {
@@ -812,9 +811,9 @@
 
   App.pages.register({
     id: 'games',
-    title: '词塔试炼',
-    icon: '🗼',
-    hidden: false, /* 在侧边栏/手机底部导航显示 */
+    title: '英语小游戏',
+    icon: '🎮',
+    hidden: true, /* 不在侧边栏/手机底部导航显示，仅首页第 4 个泡泡进入 */
     render: function (main) {
       main.innerHTML = '<p style="padding:24px;text-align:center;color:#999">游戏加载中...</p>';
       var seq = App._renderSeq;
@@ -3681,14 +3680,19 @@
       card.appendChild(actions);
 
       bNo.addEventListener('click', function () {
+        /* 不认识：先展开详情让用户看完释义，数据逻辑只记一次（不立刻切题） */
         card.appendChild(buildAnswerBox(w));
         actions.innerHTML = '';
-        actions.appendChild(el('div', 'quiz-hint', '已转入阶段 1，稍后会再考你。'));
-        state.queue.shift();
-        item.stage = 1;
-        state.queue.splice(insertDelay(state.queue), 0, item);
-        markMissed(w);
-        renderQuiz();
+        var bNext = el('button', 'btn btn-primary', '记住了，下一个');
+        actions.appendChild(bNext);
+        speak(w.word, 0.95); /* 自动播放一次单词发音 */
+        bNext.addEventListener('click', function () {
+          state.queue.shift();
+          item.stage = 1;
+          state.queue.splice(insertDelay(state.queue), 0, item);
+          markMissed(w);
+          renderQuiz();
+        });
       });
 
       bKnow.addEventListener('click', function () {
