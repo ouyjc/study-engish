@@ -1,370 +1,528 @@
-/* 词塔 UI v5：阶段渲染 + 事件联动 + rAF 只改宽度/类名 */
+/* 词塔试炼 v3.0 UI：纯回合制，串联 TowerEngine，无 rAF 循环 */
 (function () {
-  var root = null, app = null, S = { bookId: null, muted: false, keyHandler: null, quizIv: null, raf: 0, bound: false, lastPhase: null };
-  function D() { return window.TowerData; } function A() { return window.TowerAudio; } function E() { return window.TowerEngine; }
-  function h(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-  function goHome() { if (window.App && App.pages && App.pages.go) App.pages.go('portal'); else history.back(); }
-  function clearTimers() { if (S.quizIv) { clearInterval(S.quizIv); S.quizIv = null; } }
-  function closeAll() {
-    clearTimers();
-    if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
-    if (S.keyHandler) { window.removeEventListener('keydown', S.keyHandler); S.keyHandler = null; }
-    A().stopBgm();
+  'use strict';
+  var TD = window.TowerData, E = window.TowerEngine, A = window.TowerAudio;
+  var root = null, bound = false, quizTimer = null, quizStart = 0, quizDur = 0;
+  var lastBook = 'all', lastMute = false;
+
+  function h(t, c, x) { var d = document.createElement(t); if (c) d.className = c; if (x != null) d.innerHTML = x; return d; }
+  function q(s) { return root ? root.querySelector(s) : null; }
+  function qa(s) { return root ? root.querySelectorAll(s) : null; }
+  function st() { return E.getState(); }
+  function asset(k) { return TD.ASSETS[k] || ''; }
+  function icon(n) { return '<img src="' + asset('icons.' + n) + '" alt="">'; }
+  function relicOf(id) { for (var i = 0; i < TD.RELICS.length; i++) if (TD.RELICS[i].id === id) return TD.RELICS[i]; return null; }
+  function clearQuizT() { if (quizTimer) { clearInterval(quizTimer); quizTimer = null; } }
+
+  /* ===== 入口 ===== */
+  function init() {
+    if (bound || !root) return;
+    bound = true;
+    E.on(onEv);
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function () { if (A) A.unlock(); }, true);
   }
-  function shake() { if (!app) return; app.classList.remove('is-shake'); void app.offsetWidth; app.classList.add('is-shake'); }
-  function flash(cls) { if (!app) return; var f = h('div', cls); app.appendChild(f); setTimeout(function () { f.remove(); }, 420); }
-  function floatNum(txt, cls) {
-    var ar = app && app.querySelector('.tower-arena'); if (!ar) return;
-    var f = h('span', 'tower-float-num ' + (cls || 'is-normal'), txt);
-    ar.appendChild(f); setTimeout(function () { f.remove(); }, 950);
+  function render(main) {
+    root = main;
+    init();
+    draw();
   }
-  function vfx(kind) {
-    var layer = app && app.querySelector('.tower-vfx-layer'); if (!layer) return;
-    var img = h('img', 'tower-vfx-img vfx-' + kind); img.src = D().ASSETS.vfx[kind];
-    layer.appendChild(img); setTimeout(function () { img.remove(); }, 700);
+  function exitToPortal() {
+    if (A) { A.stopBgm(); }
+    if (window.App && App.pages && App.pages.go) App.pages.go('portal');
+    else if (window.history && history.back) history.back();
   }
-  function monsterImg(st) {
-    var m = st.monster; if (!m) return '';
-    if (m.img) return m.img;
-    var ch = D().CHAPTERS[st.chapter - 1] || D().CHAPTERS[0];
-    if (m.type === 'normal') return ch.normal[0].img;
-    return ch[m.type] ? ch[m.type].img : ch.normal[0].img;
-  }
-  /* 轻量 HUD 刷新：只改 width/textContent，绝不重绘 innerHTML */
-  function updatePlayerHud(st) {
-    if (!app || !app.isConnected || !st) return;
-    var fill = app.querySelector('.tower-hp-fill');
-    if (fill) fill.style.width = Math.max(0, Math.min(100, st.hp / st.maxHp * 100)) + '%';
-    var bar = app.querySelector('.tower-hp-bar');
-    if (bar) {
-      var txt = bar.querySelector('.tower-hp-text');
-      if (!txt) { txt = h('span', 'tower-hp-text'); bar.appendChild(txt); }
-      txt.textContent = st.hp + '/' + st.maxHp + (st.shield > 0 ? ' +' + st.shield + '🛡' : '');
+
+  /* ===== 事件分发 ===== */
+  function onEv(ev) {
+    var t = ev.type, p = ev.payload || {};
+    if (t === 'phase_change') { draw(); return; }
+    if (t === 'turn_start') { setIntent(p.intent); return; }
+    if (t === 'question_ready') { renderQuestion(); return; }
+    if (t === 'letter_hit') { var s = q('.tower-slot[data-pos="' + p.pos + '"]'); if (s) { s.textContent = p.ch; s.className = 'tower-slot is-typed'; } if (A) A.play('type'); return; }
+    if (t === 'letter_miss') { markStrike(p.strikes); shake(); if (A) A.play('hurt'); return; }
+    if (t === 'player_attack') {
+      if (p.skill === 'guard') { updHud(); flash('parry'); vfx('parry'); if (A) A.play('parry'); return; }
+      var cls = p.skill === 'heavy' ? 'thunder' : (p.skill === 'thunder' ? 'thunder' : 'slash');
+      vfx(cls); floatNum('-' + p.dmg, p.perfect ? 'is-crit' : 'is-normal');
+      monAnim('is-hit'); if (A) A.play('slash'); updMonster(); updHud(); return;
     }
-    var potBadge = app.querySelector('.tower-potion-btn .tower-badge');
-    if (potBadge) potBadge.textContent = 'x' + st.potions;
-    var coinSpan = app.querySelector('.tower-coin span:last-child');
-    if (coinSpan) coinSpan.textContent = st.gold;
+    if (t === 'monster_attack') {
+      if (p.stunned) { monAnim('is-stunned'); return; }
+      monAnim('is-attack'); if (p.dmg) { floatNum('-' + p.dmg, 'is-hurt'); flash('hurt'); shake(); if (A) A.play('hurt'); }
+      updHud(); return;
+    }
+    if (t === 'player_hurt') { updHud(); return; }
+    if (t === 'monster_defeated') { monAnim('is-dying'); if (A) A.play('victory'); return; }
+    if (t === 'execute_kill') { floatNum('处决 +' + p.gold, 'is-execute'); return; }
+    if (t === 'parry_success') { floatNum('弹反!' , 'is-parry'); flash('parry'); return; }
+    if (t === 'soul_burst_hit') { vfx('slash'); floatNum('-' + p.dmg, 'is-crit'); monAnim('is-hit'); if (A) A.play('slash'); updMonster(); return; }
+    if (t === 'burn_tick') { floatNum('-' + p.dmg, 'is-normal'); updMonster(); return; }
+    if (t === 'monster_shield') { updMonster(); return; }
+    if (t === 'potion_used') { updHud(); if (A) A.play('heal'); return; }
+    if (t === 'shop_updated') { if (st().phase === 'shop') drawShop(); updHud(); return; }
+    if (t === 'question_failed') { reveal(p); return; }
+    if (t === 'player_defeated') { if (A) A.play('defeat'); return; }
   }
 
-  function parryRatio(st) {
-    var m = st.combat && st.combat.monster; if (!m) return 0;
-    var w = D().BALANCE.parryWindowMs * (st.relics.indexOf('lens') >= 0 ? 1.4 : 1);
-    return Math.min(1, w / m.atkIntervalMs);
+  /* ===== 主绘制 ===== */
+  function draw() {
+    if (!root) return;
+    clearQuizT();
+    var s = st(), ph = s.phase;
+    root.innerHTML = '';
+    root.classList.remove('is-shake');
+    var bg = ph === 'combat' ? (s.stage === 5 ? asset('bg.ch3') : asset('bg.ch' + s.chapter)) : (ph === 'camp' ? asset('bg.camp') : asset('bg.lobby'));
+    var stage = h('div', 'tower-stage-bg' + (ph === 'combat' && s.stage === 5 ? ' is-boss' : '') + (ph === 'combat' && s.monster && s.monster.phase2 ? ' is-phase2' : ''));
+    stage.style.backgroundImage = 'url(' + bg + ')';
+    root.appendChild(stage);
+    if (ph === 'idle') drawLobby();
+    else if (ph === 'bounty_select') drawBounty();
+    else if (ph === 'combat') drawCombat();
+    else if (ph === 'supply_reward') drawSupply();
+    else if (ph === 'chest_reward') drawChest();
+    else if (ph === 'branch') drawBranch();
+    else if (ph === 'camp') drawCamp();
+    else if (ph === 'shop') drawShop();
+    else if (ph === 'victory' || ph === 'defeat') drawResult();
+    if (ph !== 'idle') { root.appendChild(hud()); root.appendChild(statusStrip()); }
   }
 
-  /* ===== 渲染入口 ===== */
-  function render(container) {
-    root = container; root.innerHTML = ''; closeAll();
-    if (!S.bound) { S.bound = true; init(); }
-    app = h('div', 'tw-app'); root.appendChild(app);
-    var st = E().getState() || { phase: 'idle', monster: null, combat: null, relics: [], chapter: 1 };
-    var ph = st.phase;
-    if (ph === 'idle') lobby(app);
-    else if (ph === 'bet_select') betSelect(app, st);
-    else if (ph === 'bet_quiz') betQuiz(app, st);
-    else if (ph === 'combat') combat(app, st);
-    else if (ph === 'reward') reward(app, st);
-    else if (ph === 'branch') branch(app, st);
-    else if (ph === 'camp') camp(app, st);
-    else result(app, st);
-    bindKeys();
+  /* ===== HUD 与状态条 ===== */
+  function hud() {
+    var s = st(), p = s.player;
+    var el = h('div', 'tower-hud');
+    el.appendChild(h('span', 'tower-level-badge', '第' + s.chapter + '章 · ' + s.stage + '/5'));
+    var bar = h('div', 'tower-hp-bar');
+    var fill = h('div', 'tower-hp-fill'); fill.style.width = (p.hp / p.maxHp * 100) + '%';
+    bar.appendChild(fill); bar.appendChild(h('span', 'tower-hp-text', p.hp + '/' + p.maxHp));
+    el.appendChild(bar);
+    if (p.shield > 0) el.appendChild(h('span', 'tower-shield-badge', icon('shield') + p.shield));
+    el.appendChild(h('span', 'tower-coin', icon('coin') + s.gold));
+    var pb = h('button', 'tower-potion-btn', icon('potion') + '<span class="tower-badge">×' + p.potions + '</span><span class="tower-key">Shift</span>');
+    pb.onclick = function () { if (E.usePotion()) { floatNum('+' + p.potionHeal, 'is-parry'); } };
+    el.appendChild(pb);
+    var mb = h('button', 'tower-hud-btn', lastMute ? '🔇' : '🔊');
+    mb.onclick = function () { lastMute = !lastMute; if (A) A.setMuted(lastMute); mb.textContent = lastMute ? '🔇' : '🔊'; };
+    el.appendChild(mb);
+    var xb = h('button', 'tower-hud-btn', '退出');
+    xb.onclick = function () { E.abortRun(); exitToPortal(); };
+    el.appendChild(xb);
+    return el;
   }
-
-  function hud(a, st) {
-    var bar = h('div', 'tower-hud');
-    bar.appendChild(h('span', null, st.chapter + '-' + st.stage));
-    var hp = h('div', 'tower-hp-bar'); var f = h('div', 'tower-hp-fill'); f.style.width = (st.hp / st.maxHp * 100) + '%'; hp.appendChild(f); hp.appendChild(h('span', 'tower-hp-text', st.hp + '/' + st.maxHp)); bar.appendChild(hp);
-    if (st.shield > 0) bar.appendChild(h('span', 'tower-shield-badge', '🛡' + st.shield));
-    var coin = h('span', 'tower-coin'); var ci = h('img', 'tower-hud-icon'); ci.src = D().ASSETS.icons.coin; coin.appendChild(ci); coin.appendChild(h('span', null, st.gold)); bar.appendChild(coin);
-    var pot = h('button', 'tower-potion-btn'); var pi = h('img', 'tower-hud-icon'); pi.src = D().ASSETS.icons.potion; pot.appendChild(pi);
-    pot.appendChild(h('span', 'tower-badge', 'x' + st.potions)); pot.appendChild(h('span', 'tower-key', 'Shift'));
-    pot.onclick = function () { A().unlock(); E().usePotion(); }; bar.appendChild(pot);
-    var mute = h('button', 'tower-hud-btn', S.muted ? '🔇' : '🔊');
-    mute.onclick = function () { S.muted = !S.muted; A().setMuted(S.muted); render(root); }; bar.appendChild(mute);
-    var quit = h('button', 'tower-hud-btn', '退'); quit.onclick = function () { E().pause(); A().stopBgm(); render(root); }; bar.appendChild(quit);
-    a.appendChild(bar);
-    var strip = h('div', 'tower-status-strip');
-    st.relics.forEach(function (id) {
-      for (var i = 0; i < D().RELICS.length; i++) if (D().RELICS[i].id === id) {
-        var img = h('img', 'tower-relic-mini'); img.src = D().RELICS[i].icon; img.title = D().RELICS[i].name + '：' + D().RELICS[i].desc; strip.appendChild(img);
-      }
+  function statusStrip() {
+    var s = st(), el = h('div', 'tower-status-strip');
+    s.relics.forEach(function (id) {
+      var r = relicOf(id); if (!r) return;
+      var m = h('span', 'tower-relic-mini', '<img src="' + asset('icons.' + r.icon) + '" alt="' + r.name + '">');
+      m.title = r.name + '：' + r.desc;
+      el.appendChild(m);
     });
-    if (st.debuffCount > 0) strip.appendChild(h('span', 'tower-pill is-debuff', '负buff×' + st.debuffCount));
-    var b = st.buffs || {};
-    if (b.damagePct) strip.appendChild(h('span', 'tower-pill is-buff', '伤害+' + Math.round(b.damagePct * 100) + '%'));
-    if (b.goldPct) strip.appendChild(h('span', 'tower-pill is-buff', '金币+' + Math.round(b.goldPct * 100) + '%'));
-    a.appendChild(strip);
+    var sb = h('div', 'tower-soul-bar');
+    for (var i = 0; i < TD.MAX_SOUL; i++) {
+      var o = h('span', 'tower-soul-orb' + (i < s.player.soul ? ' is-lit' : '') + (s.player.soul >= TD.MAX_SOUL ? ' is-full' : ''));
+      sb.appendChild(o);
+    }
+    el.appendChild(sb);
+    return el;
+  }
+  function updHud() {
+    var s = st(), p = s.player;
+    var f = q('.tower-hp-fill'), t = q('.tower-hp-text'), c = q('.tower-coin'), b = q('.tower-potion-btn .tower-badge');
+    if (f) f.style.width = (p.hp / p.maxHp * 100) + '%';
+    if (t) t.textContent = p.hp + '/' + p.maxHp;
+    if (c) c.innerHTML = icon('coin') + s.gold;
+    if (b) b.textContent = '×' + p.potions;
+    var sb = q('.tower-shield-badge');
+    if (p.shield > 0) { if (sb) sb.innerHTML = icon('shield') + p.shield; else { var hd = q('.tower-hud'); if (hd) hd.insertBefore(h('span', 'tower-shield-badge', icon('shield') + p.shield), hd.children[2]); } }
+    else if (sb) sb.remove();
+    var orbs = qa('.tower-soul-orb');
+    for (var i = 0; i < orbs.length; i++) { orbs[i].className = 'tower-soul-orb' + (i < p.soul ? ' is-lit' : '') + (p.soul >= TD.MAX_SOUL ? ' is-full' : ''); }
   }
 
-  function lobby(a) {
-    var bg = h('div', 'tower-stage-bg'); bg.style.backgroundImage = 'url(' + D().ASSETS.bg.lobby + ')'; a.appendChild(bg);
-    var box = h('div', 'tower-lobby');
-    box.appendChild(h('div', 'tower-lobby-title', '词塔试炼'));
+  /* ===== 大厅 ===== */
+  function drawLobby() {
+    var el = h('div', 'tower-lobby');
+    el.style.backgroundImage = 'url(' + asset('bg.lobby') + ')';
+    el.appendChild(h('div', 'tower-lobby-title', '词塔试炼'));
+    el.appendChild(h('div', 'tower-lobby-sub', '回合制词魂爬塔 · 拼写即攻击'));
     var sel = h('select', 'tower-book-select');
-    var allOpt = h('option', null, '全部词库（总词库）'); allOpt.value = 'all'; sel.appendChild(allOpt);
-    var books = (window.App && App.words.getBooks) ? App.words.getBooks() : [];
-    books.forEach(function (b) { var o = h('option', null, b.name); o.value = b.id; sel.appendChild(o); });
-    box.appendChild(sel);
-    if (E().hasSavedRun()) {
-      var cont = h('button', 'tower-start-btn', '继续上次进度');
-      cont.onclick = function () { A().unlock(); E().resumeRun(); }; box.appendChild(cont);
+    var opt = h('option'); opt.value = 'all'; opt.textContent = '全部词库（总词库）'; sel.appendChild(opt);
+    var books = (window.App && App.words && App.words.getBooks) ? App.words.getBooks() : [];
+    books.forEach(function (b) { var o = h('option'); o.value = b.id; o.textContent = b.name; sel.appendChild(o); });
+    sel.value = lastBook;
+    el.appendChild(sel);
+    var btns = h('div', 'tower-lobby-btns');
+    if (E.hasSavedRun()) {
+      var cb = h('button', 'tower-lobby-btn', '继续上次进度');
+      cb.onclick = function () { lastBook = st().bookKey || 'all'; E.resumeRun(); };
+      btns.appendChild(cb);
     }
-    var start = h('button', 'tower-start-btn', '开始试炼');
-    start.onclick = function () { A().unlock(); S.bookId = sel.value; E().startNewRun(S.bookId); }; box.appendChild(start);
-    var back = h('button', 'tower-hud-btn', '返回'); back.onclick = goHome; box.appendChild(back);
-    a.appendChild(box);
+    var sb = h('button', 'tower-lobby-btn', '开始试炼');
+    sb.onclick = function () { lastBook = sel.value; E.startNewRun(sel.value === 'all' ? '' : sel.value); };
+    btns.appendChild(sb);
+    var bb = h('button', 'tower-lobby-btn is-back', '返回');
+    bb.onclick = exitToPortal;
+    btns.appendChild(bb);
+    el.appendChild(btns);
+    root.appendChild(el);
   }
 
-  function betSelect(a, st) {
-    var ch = D().CHAPTERS[st.chapter - 1];
-    var bg = h('div', 'tower-stage-bg'); bg.style.backgroundImage = 'url(' + ch.bg + ')'; a.appendChild(bg);
-    hud(a, st);
-    var p = h('div', 'tower-bet-panel');
-    p.appendChild(h('div', null, '第' + st.chapter + '章 · 押注'));
-    var grid = h('div', 'tower-bet-grid');
-    [['一档试探 8s', 'tier1', '', '成功：护盾+2/闪记+0.5s｜失败：怪攻+10%'],
-     ['二档贪婪 6s', 'tier2', 'is-greed', '成功：伤害+40%/金币+50%｜失败：闪记时间减半'],
-     ['三档死斗 4s', 'tier3', 'is-death', '成功：伤害翻倍/眩晕开局/金币翻倍｜失败：怪攻+1/错字扣血'],
-     ['跳过直打', 'skip', 'is-skip', '无奖惩，直接开战']].forEach(function (c) {
-      var b = h('button', 'tower-bet-card ' + c[2]);
-      b.appendChild(h('div', null, c[0])); b.appendChild(h('div', 'tower-risk', c[3]));
-      b.onclick = function () { A().unlock(); E().chooseBetTier(c[1]); }; grid.appendChild(b);
+  /* ===== 悬赏 ===== */
+  function drawBounty() {
+    var el = h('div', 'tower-bounty-panel');
+    el.appendChild(h('div', 'tower-panel-title', '血眼悬赏'));
+    el.appendChild(h('div', 'tower-panel-sub', '选择本关赌注'));
+    var defs = [
+      { id: 'none', cls: 'is-safe', tag: '安全' },
+      { id: 'greed', cls: 'is-greedy', tag: '贪婪' },
+      { id: 'death', cls: 'is-deadly', tag: '死斗' }
+    ];
+    defs.forEach(function (d, i) {
+      var b = TD.BOUNTIES[d.id];
+      var c = h('button', 'tower-bounty-card ' + d.cls,
+        '<span class="tower-key">' + (i + 1) + '</span><span class="tower-card-name">' + b.name + '</span>' +
+        '<span class="tower-card-desc">' + b.desc + '</span><span class="tower-risk-tag">' + d.tag + '</span>');
+      c.onclick = function () { E.chooseBounty(d.id); };
+      el.appendChild(c);
     });
-    p.appendChild(grid); a.appendChild(p);
+    root.appendChild(el);
   }
 
-  function betQuiz(a, st) {
-    hud(a, st);
-    var p = h('div', 'tower-quiz-panel');
-    var t = h('div', 'tower-quiz-timer'); var tf = h('div', 'tower-quiz-timer-fill'); t.appendChild(tf); p.appendChild(t);
-    p.appendChild(h('div', 'tower-quiz-target', st.betQuestion.word));
-    var rep = h('button', 'tower-quiz-replay', '🔊'); rep.onclick = function () { A().speakWord(st.betQuestion.word); }; p.appendChild(rep);
-    var opts = h('div', 'tower-quiz-opts');
-    st.betQuestion.options.forEach(function (o, i) {
-      var b = h('button', 'tower-quiz-opt');
-      b.appendChild(h('span', 'tower-keytag', '[' + (i + 1) + ']')); b.appendChild(document.createTextNode(o));
-      b.onclick = function () { E().submitBetAnswer(i); }; opts.appendChild(b);
-    });
-    p.appendChild(opts); a.appendChild(p);
-    var limit = D().BET_TIERS[st.betTier].timeLimitMs, start = Date.now();
-    S.quizIv = setInterval(function () { tf.style.width = Math.max(0, 100 - (Date.now() - start) / limit * 100) + '%'; }, 50);
-    A().speakWord(st.betQuestion.word);
-  }
-
-  function combat(a, st) {
-    var ch = D().CHAPTERS[st.chapter - 1];
-    var isBoss = st.monster && st.monster.type === 'boss';
-    var bg = h('div', 'tower-stage-bg' + (isBoss ? ' is-boss' : '')); bg.style.backgroundImage = 'url(' + ch.bg + ')'; a.appendChild(bg);
-    hud(a, st);
-    var arena = h('div', 'tower-arena');
-    var img = h('img', 'tower-monster-img is-idle'); img.src = monsterImg(st); arena.appendChild(img);
-    var layer = h('div', 'tower-vfx-layer'); arena.appendChild(layer);
+  /* ===== 战斗 ===== */
+  function drawCombat() {
+    var s = st(), m = s.monster;
+    var ar = h('div', 'tower-arena');
+    var img = h('img', 'tower-monster-img is-idle'); img.src = m.img; img.id = 'tw-mon';
+    ar.appendChild(img);
+    ar.appendChild(h('div', 'tower-intent-badge', intentText()));
     var bars = h('div', 'tower-monster-bars');
     var head = h('div', 'tower-monster-head');
-    head.appendChild(h('span', 'tower-monster-name', st.monster ? st.monster.name || '' : ''));
-    if (isBoss) head.appendChild(h('span', 'tower-tag', 'BOSS'));
+    head.appendChild(h('span', 'tower-monster-name', m.name));
+    (m.traits || []).forEach(function (t) { head.appendChild(h('span', 'tower-tag', t)); });
+    if (m.shield > 0) head.appendChild(h('span', 'tower-mshield', icon('shield') + m.shield));
     bars.appendChild(head);
-    var mhp = h('div', 'tower-mhp-bar'); var mf = h('div', 'tower-mhp-fill'); mhp.appendChild(mf); bars.appendChild(mhp);
-    var stagger = h('div', 'tower-stagger-bar'); var sf = h('div', 'tower-stagger-fill'); stagger.appendChild(sf); bars.appendChild(stagger);
-    var atk = h('div', 'tower-atk-bar'); var af = h('div', 'tower-atk-fill'); atk.appendChild(af);
-    var pz = h('div', 'tower-parry-zone'); pz.style.width = (parryRatio(st) * 100) + '%'; atk.appendChild(pz); bars.appendChild(atk);
-    var stunB = h('div', 'tower-stun-bar'); var stf = h('div', 'tower-stun-fill'); stunB.appendChild(stf); stunB.style.display = 'none'; bars.appendChild(stunB);
-    arena.appendChild(bars); a.appendChild(arena);
-
-    var iz = h('div', 'tower-input-zone');
-    var wb = h('div', 'tower-word-box');
-    wb.appendChild(h('div', 'tower-word-en', st.combat ? st.combat.currentWord || '' : ''));
-    wb.appendChild(h('div', 'tower-word-phonetic', ''));
-    wb.appendChild(h('div', 'tower-word-cn', (st.combat && st.combat.currentCn) || ''));
-    iz.appendChild(wb);
-    var slots = h('div', 'tower-slots');
-    ((st.combat && st.combat.currentWord) || '').split('').forEach(function (c, i) {
-      var s = h('div', 'tower-slot' + (i === 0 ? ' is-current' : ''), c); slots.appendChild(s);
+    var mb = h('div', 'tower-mhp-bar');
+    var mf = h('div', 'tower-mhp-fill'); mf.style.width = (m.hp / m.maxHp * 100) + '%';
+    mb.appendChild(mf); mb.appendChild(h('span', 'tower-mhp-text', m.hp + '/' + m.maxHp));
+    bars.appendChild(mb);
+    ar.appendChild(bars);
+    ar.appendChild(h('div', 'tower-vfx-layer'));
+    root.appendChild(ar);
+    var bz = h('div', 'tower-bottom-zone'); bz.id = 'tw-bz';
+    renderSkills();
+    root.appendChild(bz);
+  }
+  function intentText() {
+    var s = st(), m = s.monster;
+    if (m.stun > 0) return '💫 眩晕中';
+    var it = m.intents[m.intentIdx % m.intents.length];
+    if (it === 'heavy') return '💀 蓄力重击（可弹反）';
+    if (it === 'shield') return '🛡️ 举盾 +10';
+    if (it === 'gaze') return '👁️ 血眼凝视';
+    return '⚔️ 攻击 ' + m.atk;
+  }
+  function setIntent(txt) {
+    var b = q('.tower-intent-badge'); if (!b) return;
+    var s = st(), m = s.monster;
+    b.textContent = txt;
+    b.className = 'tower-intent-badge' + (m.stun > 0 ? ' is-stunned' : '') +
+      (txt.indexOf('重击') >= 0 ? ' is-parryable' : '') +
+      (m.hp <= m.maxHp * TD.EXECUTE_THRESHOLD ? ' is-execute' : '');
+  }
+  function renderSkills() {
+    var bz = q('#tw-bz'); if (!bz) return;
+    bz.innerHTML = '';
+    var g = h('div', 'tower-action-grid');
+    ['strike', 'guard', 'heavy', 'soul_burst'].forEach(function (id) {
+      var k = TD.SKILLS[id];
+      var dis = id === 'soul_burst' && st().player.soul < k.soulCost;
+      var rdy = id === 'soul_burst' && st().player.soul >= k.soulCost;
+      var b = h('button', 'tower-skill-btn' + (dis ? ' is-disabled' : '') + (rdy ? ' is-ready' : ''),
+        '<span class="tower-key">' + k.key + '</span><span class="tower-skill-name">' + k.name + '</span><span class="tower-skill-desc">' + k.desc + '</span>');
+      b.onclick = function () { if (!dis) E.selectAction(id); };
+      g.appendChild(b);
     });
-    iz.appendChild(slots);
-    var ab = h('div', 'tower-action-bar');
-    var fb = h('button', 'tower-flashback-btn', '闪回 Tab'); fb.onclick = function () { E().triggerFlashback(); }; ab.appendChild(fb);
-    ab.appendChild(h('span', 'tower-combo-badge', 'x' + (st.combat ? st.combat.letterCombo || 0 : 0)));
-    iz.appendChild(ab);
+    bz.appendChild(g);
+  }
+  function updMonster() {
+    var s = st(), m = s.monster;
+    var f = q('.tower-mhp-fill'), t = q('.tower-mhp-text'), ms = q('.tower-mshield');
+    if (f) f.style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
+    if (t) t.textContent = Math.max(0, m.hp) + '/' + m.maxHp;
+    if (m.shield > 0) { if (ms) ms.innerHTML = icon('shield') + m.shield; else { var hd = q('.tower-monster-head'); if (hd) hd.appendChild(h('span', 'tower-mshield', icon('shield') + m.shield)); } }
+    else if (ms) ms.remove();
+    var ib = q('.tower-intent-badge');
+    if (ib) setIntent(ib.textContent);
+  }
+  function monAnim(c) {
+    var im = q('#tw-mon'); if (!im) return;
+    im.className = 'tower-monster-img ' + c;
+    if (c !== 'is-dying') setTimeout(function () { if (im.isConnected) im.className = 'tower-monster-img is-idle'; }, 500);
+  }
+
+  /* ===== 答题区 ===== */
+  function renderQuestion() {
+    var s = st(), qn = s.question, bz = q('#tw-bz');
+    if (!bz || !qn) return;
+    bz.innerHTML = '';
+    var box = h('div', 'tower-question-box');
+    if (qn.kind === 'quiz') { box.appendChild(quizTimerBar()); box.appendChild(quizBody(qn)); }
+    else box.appendChild(spellBody(qn));
+    bz.appendChild(box);
+    if (A) A.speakWord(qn.word);
+  }
+  function quizTimerBar() {
+    var s = st(), qn = s.question;
+    quizDur = qn.timeMs; quizStart = Date.now();
+    var bar = h('div', 'tower-quiz-timer');
+    var f = h('div', 'tower-quiz-timer-fill'); f.style.width = '100%';
+    bar.appendChild(f);
+    clearQuizT();
+    quizTimer = setInterval(function () {
+      var left = 1 - (Date.now() - quizStart) / quizDur;
+      if (left <= 0) { left = 0; clearQuizT(); }
+      f.style.width = (left * 100) + '%';
+    }, 100);
+    return bar;
+  }
+  function quizBody(qn) {
+    var el = h('div');
+    var meta = h('div', 'tower-q-meta');
+    meta.appendChild(h('span', 'tower-q-warn', '四选一 · 限时弹反'));
+    var sk = h('button', 'tower-skip-btn', '跳过 [Esc]');
+    sk.onclick = function () { E.skipQuestion(); };
+    meta.appendChild(sk);
+    el.appendChild(meta);
+    var stem = h('div', 'tower-word-box');
+    stem.appendChild(h('span', 'tower-word-en', qn.display));
+    var sp = h('button', 'tower-replay-btn', '🔊');
+    sp.onclick = function () { if (A) A.speakWord(qn.word); };
+    stem.appendChild(sp);
+    el.appendChild(stem);
+    var opts = h('div', 'tower-quiz-opts');
+    qn.options.forEach(function (o, i) {
+      var b = h('button', 'tower-quiz-opt', '<span class="tower-keytag">' + (i + 1) + '</span>' + o);
+      b.onclick = function () { E.submitQuizOption(i); };
+      opts.appendChild(b);
+    });
+    el.appendChild(opts);
+    return el;
+  }
+  function spellBody(qn) {
+    var el = h('div');
+    var meta = h('div', 'tower-q-meta');
+    var stk = h('span', 'tower-strikes');
+    for (var i = 0; i < qn.maxStrikes; i++) stk.appendChild(h('span', 'tower-strike' + (i < qn.strikes ? ' is-broken' : '')));
+    meta.appendChild(stk);
+    if (qn.kind === 'combo') meta.appendChild(h('span', 'tower-q-warn', '魂火连斩 ' + (qn.idx + 1) + '/3'));
+    var sk = h('button', 'tower-skip-btn', '跳过 [Esc]');
+    sk.onclick = function () { E.skipQuestion(); };
+    meta.appendChild(sk);
+    el.appendChild(meta);
+    var wb = h('div', 'tower-word-box' + (qn.hideEnglish ? ' is-hidden' : ''));
+    wb.appendChild(h('span', 'tower-word-en', qn.display));
+    if (qn.phonetic) wb.appendChild(h('span', 'tower-word-phonetic', qn.phonetic));
+    wb.appendChild(h('span', 'tower-word-cn', qn.cn));
+    var rp = h('button', 'tower-replay-btn', '🔊');
+    rp.onclick = function () { if (A) A.speakWord(qn.word); };
+    wb.appendChild(rp);
+    el.appendChild(wb);
+    if (qn.scrambled) {
+      var sc = h('div', 'tower-scramble-chips');
+      qn.display.split('').forEach(function (c) { sc.appendChild(h('span', 'tower-scramble-chip', c === ' ' ? '␣' : c)); });
+      el.appendChild(sc);
+    }
+    var sl = h('div', 'tower-slots');
+    for (var j = 0; j < qn.mask.length; j++) {
+      var cls = 'tower-slot';
+      if (!qn.mask[j]) cls += ' is-given';
+      else if (qn.typed[j]) cls += ' is-typed';
+      sl.appendChild(h('span', cls, qn.mask[j] ? (qn.typed[j] || '') : qn.display[j]));
+    }
+    el.appendChild(sl);
     var pad = h('div', 'tower-rune-pad');
-    function fillPad() {
-      pad.innerHTML = '';
-      E().getRunePadLetters().forEach(function (c) {
-        var k = h('button', 'tower-rune-key', c);
-        k.onclick = function (ev) { ev.preventDefault(); A().unlock(); E().inputLetter(c); };
-        pad.appendChild(k);
-      });
-    }
-    fillPad(); iz.appendChild(pad); a.appendChild(iz);
-
-    function tick() {
-      if (!app || !app.isConnected) { S.raf = 0; return; }
-      var cs = E().getState().combat;
-      if (!cs || !cs.monster) { S.raf = 0; return; }
-      af.style.width = (cs.atkProgress * 100) + '%';
-      mf.style.width = Math.max(0, cs.monster.hp / cs.monster.maxHp * 100) + '%';
-      sf.style.width = Math.min(100, (cs.letterCombo || 0) * 5) + '%';
-      if (cs.inParryWindow) img.classList.add('is-parry-window'); else img.classList.remove('is-parry-window');
-      if (cs.stunned) { bars.classList.add('is-stunned'); stf.style.width = (cs.stunLeftMs / D().BALANCE.stunDurationMs * 100) + '%'; }
-      else bars.classList.remove('is-stunned');
-      updatePlayerHud(E().getState());
-      S.raf = requestAnimationFrame(tick);
-    }
-    S.raf = requestAnimationFrame(tick);
-    a._pad = fillPad; a._slots = slots; a._wb = wb; a._img = img;
-  }
-
-  function reward(a, st) {
-    var p = h('div', 'tower-reward-panel');
-    var ci = h('img', 'tower-chest-img'); ci.src = D().ASSETS.npc.chest; p.appendChild(ci);
-    var grid = h('div', 'tower-relic-grid');
-    (st.relicOffer || []).forEach(function (r) {
-      var c = h('button', 'tower-relic-card');
-      var ic = h('img', 'tower-relic-icon'); ic.src = r.icon; c.appendChild(ic);
-      c.appendChild(h('div', 'tower-school', r.build)); c.appendChild(h('div', 'tower-relic-name', r.name));
-      c.appendChild(h('div', 'tower-relic-desc', r.desc));
-      c.onclick = function () { A().play('coin'); E().chooseRelic(r.id); }; grid.appendChild(c);
+    E.getRunePadLetters().forEach(function (ch) {
+      var k = h('button', 'tower-rune-key', ch.toUpperCase());
+      k.onclick = function () { E.inputLetter(ch); };
+      pad.appendChild(k);
     });
-    p.appendChild(grid);
-    var skip = h('button', 'tower-hud-btn', '跳过'); skip.onclick = function () { E().skipRelic(); }; p.appendChild(skip);
-    a.appendChild(p);
+    el.appendChild(pad);
+    return el;
+  }
+  function markStrike(n) {
+    var ss = qa('.tower-strike');
+    for (var i = 0; i < ss.length; i++) ss[i].className = 'tower-strike' + (i < n ? ' is-broken' : '');
+  }
+  function reveal(p) {
+    clearQuizT();
+    var bz = q('#tw-bz'); if (!bz) return;
+    var opts = qa('.tower-quiz-opt');
+    for (var i = 0; i < opts.length; i++) opts[i].disabled = true;
+    var b = h('div', 'tower-reveal-banner',
+      '<span class="tower-reveal-word">' + p.word + '</span><span class="tower-reveal-cn">' + p.meaning + '</span>' +
+      '<span class="tower-reveal-hint">' + (p.exempt ? '错词豁免' : '破招！') + '</span>');
+    bz.appendChild(b);
+    if (A) A.speakWord(p.word);
   }
 
-  function branch(a, st) {
-    var p = h('div', 'tower-branch-panel');
-    var b1 = h('button', 'tower-choice-btn'); b1.appendChild(h('div', null, '宿敌精英战')); b1.appendChild(h('div', 'tower-risk', '直面宿敌，高风险高回报')); b1.onclick = function () { E().chooseBranch('battle'); }; p.appendChild(b1);
-    var b2 = h('button', 'tower-choice-btn'); b2.appendChild(h('div', null, '残火营地')); b2.appendChild(h('div', 'tower-risk', '休整回血，三选一')); b2.onclick = function () { E().chooseBranch('camp'); }; p.appendChild(b2);
-    a.appendChild(p);
-  }
-
-  function camp(a, st) {
-    var bg = h('div', 'tower-stage-bg'); bg.style.backgroundImage = 'url(' + D().ASSETS.bg.camp + ')'; a.appendChild(bg);
-    var p = h('div', 'tower-camp-panel');
-    [['回血 40%', 'heal'], ['强化圣水', 'upgrade_potion'], ['净化错词', 'purify']].forEach(function (c) {
-      var b = h('button', 'tower-choice-btn', c[0]); b.onclick = function () { E().chooseCampAction(c[1]); }; p.appendChild(b);
+  /* ===== 战后节点 ===== */
+  function drawSupply() {
+    var s = st(), el = h('div', 'tower-supply-panel');
+    el.appendChild(h('div', 'tower-panel-title', '残火补给'));
+    el.appendChild(h('div', 'tower-panel-sub', '三选一'));
+    (s.supplyOffer || []).forEach(function (r) {
+      var c = h('button', 'tower-supply-card', '<span class="tower-card-name">' + r.name + '</span><span class="tower-card-desc">' + r.desc + '</span>');
+      c.onclick = function () { c.className += ' is-picked'; E.chooseSupply(r.id); };
+      el.appendChild(c);
     });
-    a.appendChild(p);
+    root.appendChild(el);
+  }
+  function drawChest() {
+    var s = st(), el = h('div', 'tower-reward-panel');
+    el.appendChild(h('img', 'tower-chest-img'));
+    q('.tower-chest-img').src = asset('npc.chest');
+    el.appendChild(h('div', 'tower-panel-title', '宝箱遗物'));
+    var g = h('div', 'tower-quiz-opts');
+    (s.relicOffer || []).forEach(function (r) {
+      var c = h('button', 'tower-relic-card',
+        '<img class="tower-relic-img" src="' + asset('icons.' + r.icon) + '" alt="">' +
+        '<span class="tower-school-badge">' + r.build + '</span><span class="tower-card-name">' + r.name + '</span>' +
+        '<span class="tower-card-desc">' + r.desc + '</span><span class="tower-reward-tag">' + r.price + '金</span>');
+      c.onclick = function () { E.chooseRelic(r.id); };
+      g.appendChild(c);
+    });
+    el.appendChild(g);
+    var sk = h('button', 'tower-lobby-btn is-back', '跳过');
+    sk.onclick = function () { E.skipReward(); };
+    el.appendChild(sk);
+    root.appendChild(el);
+  }
+  function drawBranch() {
+    var el = h('div', 'tower-branch-panel');
+    el.appendChild(h('div', 'tower-panel-title', '路线分叉'));
+    var a = h('button', 'tower-branch-card', '<span class="tower-card-name">宿敌精英战</span><span class="tower-card-desc">高危高赏 · 额外金币</span>');
+    a.onclick = function () { E.chooseBranch('elite'); };
+    var b = h('button', 'tower-branch-card', '<span class="tower-card-name">残火营地</span><span class="tower-card-desc">休整 · 治疗 / 强化 / 净化</span>');
+    b.onclick = function () { E.chooseBranch('camp'); };
+    el.appendChild(a); el.appendChild(b);
+    root.appendChild(el);
+  }
+  function drawCamp() {
+    var el = h('div', 'tower-camp-panel');
+    el.style.backgroundImage = 'url(' + asset('bg.camp') + ')';
+    el.appendChild(h('div', 'tower-panel-title', '残火营地'));
+    ['heal', 'upgrade_potion', 'purify'].forEach(function (id) {
+      var a = TD.CAMP_ACTIONS[id];
+      var c = h('button', 'tower-camp-card', '<span class="tower-card-name">' + a.name + '</span><span class="tower-card-desc">' + a.desc + '</span>');
+      c.onclick = function () { E.chooseCampAction(id); };
+      el.appendChild(c);
+    });
+    root.appendChild(el);
+  }
+  function drawShop() {
+    var s = st(), el = h('div', 'tower-shop-panel');
+    var hd = h('div', 'tower-shop-header');
+    var im = h('img', 'tower-merchant-img'); im.src = asset('npc.merchant');
+    hd.appendChild(im);
+    hd.appendChild(h('div', 'tower-shop-talk', '「魂币换货，童叟无欺。」'));
+    var meta = h('div', 'tower-shop-meta');
+    meta.appendChild(h('span', 'tower-shop-coin', icon('coin') + s.gold));
+    if (relicOf('crown')) meta.appendChild(h('span', 'tower-shop-discount', '王冠折扣'));
+    hd.appendChild(meta);
+    el.appendChild(hd);
+    var g = h('div', 'tower-shop-grid');
+    (s.shop ? s.shop.items : []).forEach(function (it) {
+      var price = relicOf('crown') ? Math.round(it.price * relicOf('crown').discount) : it.price;
+      var dis = s.gold < price;
+      var c = h('button', 'tower-shop-card' + (dis ? ' is-disabled' : ''),
+        (it.relicId ? '<img class="tower-shop-relic-img" src="' + asset('icons.' + relicOf(it.relicId).icon) + '" alt="">' : '') +
+        '<span class="tower-shop-name">' + it.name + '</span><span class="tower-shop-desc">' + it.desc + '</span>' +
+        '<span class="tower-shop-price">' + (price < it.price ? '<span class="is-discount">' + it.price + '</span>' : '') + price + '</span>');
+      c.onclick = function () { if (!dis) E.buyShopItem(it.id); };
+      g.appendChild(c);
+    });
+    el.appendChild(g);
+    var sv = h('div', 'tower-shop-services');
+    var r = h('button', 'tower-shop-svc', '刷新货架<span class="tower-svc-price">15</span>');
+    r.onclick = function () { E.refreshShop(); };
+    sv.appendChild(r);
+    var lv = h('button', 'tower-shop-svc is-boss', '离开 → Boss 战');
+    lv.onclick = function () { E.leaveShop(); };
+    sv.appendChild(lv);
+    el.appendChild(sv);
+    root.appendChild(el);
+  }
+  function drawResult() {
+    var s = st(), win = s.phase === 'victory';
+    var el = h('div', 'tower-result-panel');
+    el.appendChild(h('div', 'tower-result-title ' + (win ? 'is-win' : 'is-lose'), win ? '登顶词塔！' : '魂飞魄散…'));
+    var stats = h('div', 'tower-result-stats');
+    stats.appendChild(h('div', null, '进度：第' + s.chapter + '章 ' + s.stage + '/5'));
+    stats.appendChild(h('div', null, '金币：' + s.gold));
+    if (s.wrongWords.length) {
+      stats.appendChild(h('div', null, '错词回顾：'));
+      s.wrongWords.forEach(function (w) { stats.appendChild(h('div', null, '· ' + w.word)); });
+    }
+    el.appendChild(stats);
+    var ag = h('div', 'tower-lobby-btns');
+    var rb = h('button', 'tower-primary-btn', '再战');
+    rb.onclick = function () { E.startNewRun(s.bookKey || lastBook); };
+    ag.appendChild(rb);
+    var hb = h('button', 'tower-lobby-btn is-back', '回大厅');
+    hb.onclick = function () { E.abortRun(); draw(); };
+    ag.appendChild(hb);
+    el.appendChild(ag);
+    root.appendChild(el);
   }
 
-  function result(a, st) {
-    var win = st.phase === 'victory';
-    var p = h('div', 'tower-result-panel');
-    p.appendChild(h('div', 'tower-result-title ' + (win ? 'is-win' : 'is-lose'), win ? '通关！' : '战败'));
-    var stats = '进度：' + st.chapter + '-' + st.stage + '<br>金币：' + st.gold;
-    if (st.wrongWords && st.wrongWords.length) stats += '<br>错词：' + st.wrongWords.slice(0, 10).join('、');
-    var statsEl = h('div', 'tower-result-stats'); statsEl.innerHTML = stats; p.appendChild(statsEl);
-    var btns = h('div', 'tower-result-btns');
-    var again = h('button', 'tower-again-btn', '再战'); again.onclick = function () { A().unlock(); E().startNewRun(S.bookId || 'all'); }; btns.appendChild(again);
-    var lb = h('button', 'tower-lobby-btn', '回大厅'); lb.onclick = function () { closeAll(); E().abortRun(); render(root); }; btns.appendChild(lb);
-    p.appendChild(btns); a.appendChild(p);
+  /* ===== 特效 ===== */
+  function vfx(kind) {
+    var l = q('.tower-vfx-layer'); if (!l) return;
+    var im = h('img', 'tower-vfx-img vfx-' + kind);
+    im.src = asset('vfx.' + kind);
+    l.appendChild(im);
+    setTimeout(function () { if (im.isConnected) im.remove(); }, 700);
+  }
+  function floatNum(txt, cls) {
+    var l = q('.tower-vfx-layer'); if (!l) return;
+    var d = h('div', 'tower-float-num ' + (cls || ''), txt);
+    l.appendChild(d);
+    setTimeout(function () { if (d.isConnected) d.remove(); }, 950);
+  }
+  function flash(kind) {
+    if (!root) return;
+    var f = h('div', 'tower-flash-' + kind);
+    root.appendChild(f);
+    setTimeout(function () { if (f.isConnected) f.remove(); }, 500);
+  }
+  function shake() {
+    if (!root) return;
+    root.classList.add('is-shake');
+    setTimeout(function () { root.classList.remove('is-shake'); }, 400);
   }
 
-  /* ===== 键盘（仅打开时） ===== */
-  function bindKeys() {
-    if (S.keyHandler) return;
-    S.keyHandler = function (ev) {
-      if (!app || !app.isConnected) return;
-      var st = E().getState(), ph = st.phase;
-      if (ph === 'bet_select') {
-        if (ev.key === '1') E().chooseBetTier('tier1');
-        else if (ev.key === '2') E().chooseBetTier('tier2');
-        else if (ev.key === '3') E().chooseBetTier('tier3');
-        else if (ev.key === '4' || ev.key === ' ') { ev.preventDefault(); E().chooseBetTier('skip'); }
-      } else if (ph === 'bet_quiz') {
-        var n = parseInt(ev.key, 10); if (n >= 1 && n <= 4) E().submitBetAnswer(n - 1);
-      } else if (ph === 'combat') {
-        if (ev.key === 'Tab') { ev.preventDefault(); E().triggerFlashback(); }
-        else if (ev.key === 'Shift') E().usePotion();
-        else if (/^[a-zA-Z]$/.test(ev.key)) E().inputLetter(ev.key.toLowerCase());
-      }
-    };
-    window.addEventListener('keydown', S.keyHandler);
-  }
-
-  /* ===== 引擎事件 → 音效/VFX/飘字 ===== */
-  function onEvent(ev) {
-    if (!app || !app.isConnected) return;
-    var t = ev.type, p = ev.payload || {}, st = ev.state || E().getState();
-    /* 阶段切换事件：立即完整重绘，绝不依赖用户点击才刷新 */
-    if (t === 'bet_select' || t === 'bet_quiz' || t === 'combat' || t === 'combat_start' || t === 'reward' || t === 'branch' || t === 'camp' || t === 'victory' || t === 'defeat' || t === 'abort') {
-      clearTimers(); render(root);
-      S.lastPhase = st.phase;
-      if (t === 'combat' || t === 'combat_start') { A().playBgm(st.monster && st.monster.type === 'boss' ? 'boss' : 'battle'); }
-      if (t === 'victory') A().play('victory'); if (t === 'defeat') A().play('defeat');
+  /* ===== 键盘 ===== */
+  function onKey(e) {
+    if (!root || !root.isConnected || root.offsetParent === null) return;
+    var s = st(), ph = s.phase;
+    if (ph === 'bounty_select') {
+      if (e.key === '1') E.chooseBounty('none');
+      else if (e.key === '2') E.chooseBounty('greed');
+      else if (e.key === '3') E.chooseBounty('death');
       return;
     }
-    /* 非阶段事件：若检测到 phase 变化（如 combat 内部切词），也强制重绘 */
-    if (st.phase !== S.lastPhase) { clearTimers(); render(root); S.lastPhase = st.phase; return; }
-    if (t === 'word_show') {
-      A().speakWord(p.word);
-      var wb = app.querySelector('.tower-word-box');
-      if (wb) {
-        wb.classList.remove('is-hidden');
-        var en = wb.querySelector('.tower-word-en'); if (en) en.textContent = p.word;
-        var cn = wb.querySelector('.tower-word-cn'); if (cn) cn.textContent = p.cn || '';
-        var ph = wb.querySelector('.tower-word-phonetic'); if (ph) ph.textContent = p.phonetic || '';
-      }
-      var sl = app.querySelector('.tower-slots'); if (sl) { sl.innerHTML = ''; p.word.split('').forEach(function (c, i) { sl.appendChild(h('div', 'tower-slot' + (i === 0 ? ' is-current' : ''), c)); }); }
-      if (app._pad) app._pad();
+    if (ph !== 'combat') return;
+    if (e.key === 'Shift') { E.usePotion(); return; }
+    var qn = s.question;
+    if (!qn) {
+      if (e.key >= '1' && e.key <= '4') E.selectAction(['strike', 'guard', 'heavy', 'soul_burst'][+e.key - 1]);
+      return;
     }
-    else if (t === 'word_hide') { var wb2 = app.querySelector('.tower-word-box'); if (wb2) wb2.classList.add('is-hidden'); }
-    else if (t === 'letter_hit') {
-      A().play('type', { rate: Math.min(1.5, 1 + (st.combat ? st.combat.letterCombo : 0) * 0.04) });
-      var sl2 = app.querySelector('.tower-slots'); if (sl2) { var ss = sl2.children; for (var i = 0; i < p.idx; i++) ss[i].classList.add('is-typed'); if (ss[p.idx]) ss[p.idx].classList.add('is-current'); }
-      var cb = app.querySelector('.tower-combo-badge'); if (cb) cb.textContent = 'x' + (st.combat ? st.combat.letterCombo : 0);
-      if (st.combat && st.combat.stunned) { floatNum(p.ch.toUpperCase(), 'is-stun'); var im = app.querySelector('.tower-monster-img'); if (im) { im.classList.remove('is-hit'); void im.offsetWidth; im.classList.add('is-hit'); } }
-      if (app._pad) app._pad();
-    }
-    else if (t === 'letter_miss') { A().play('hurt', { volume: 0.45 }); var sl3 = app.querySelector('.tower-slots'); if (sl3) { var cur = sl3.querySelector('.is-current') || sl3.children[p.idx]; if (cur) { cur.classList.remove('is-error'); void cur.offsetWidth; cur.classList.add('is-error'); } } updatePlayerHud(st); }
-    else if (t === 'parry') {
-      A().play('parry'); A().play('stun'); vfx('parry'); vfx('thunder'); flash('tower-flash-parry'); shake(); floatNum('弹反!', 'is-parry');
-      var bg = app.querySelector('.tower-stage-bg'); if (bg) bg.classList.add('is-stun-mode');
-      updatePlayerHud(st);
-    }
-    else if (t === 'stun_end') { var bg2 = app.querySelector('.tower-stage-bg'); if (bg2) bg2.classList.remove('is-stun-mode'); }
-    else if (t === 'word_complete' || t === 'quill_slash') { A().play('slash'); vfx('slash'); floatNum('斩!', 'is-normal'); }
-    else if (t === 'monster_attack' || t === 'player_hurt') {
-      A().play('hurt'); vfx('claw'); flash('tower-flash-hurt'); shake();
-      var im2 = app.querySelector('.tower-monster-img'); if (im2) { im2.classList.remove('is-attack'); void im2.offsetWidth; im2.classList.add('is-attack'); }
-      if (t === 'player_hurt') floatNum('-' + (p.shield != null ? p.shield : '?'), 'is-hurt');
-      updatePlayerHud(st);
-    }
-    else if (t === 'stun_start') { var wb3 = app.querySelector('.tower-word-box'); if (wb3) wb3.classList.add('is-burst'); }
-    else if (t === 'stun_end') { var wb4 = app.querySelector('.tower-word-box'); if (wb4) wb4.classList.remove('is-burst'); }
-    else if (t === 'potion_used') { A().play('heal'); updatePlayerHud(st); }
-    else if (t === 'monster_defeated') {
-      A().play(p.isBoss ? 'victory' : 'slash');
-      var mf2 = app.querySelector('.tower-mhp-fill'); if (mf2) mf2.style.width = '0%';
-      var im3 = app.querySelector('.tower-monster-img'); if (im3) { im3.classList.remove('is-idle', 'is-attack', 'is-hit', 'is-parry-window', 'is-stunned'); im3.classList.add('is-dying'); }
-      var arena3 = app.querySelector('.tower-arena') || app.querySelector('.tw-app');
-      if (arena3) { var bn = h('div', 'tower-kill-banner', p.isBoss ? 'BOSS 讨伐成功！' : ('击破！+' + p.goldEarned + ' 金币')); arena3.appendChild(bn); setTimeout(function () { if (bn.parentNode) bn.parentNode.removeChild(bn); }, 950); }
-    }
-    else if (t === 'player_defeated') {
-      var hpF = app.querySelector('.tower-hp-fill'); if (hpF) hpF.style.width = '0%';
-      var hpT = app.querySelector('.tower-hp-text'); if (hpT) hpT.textContent = '0/' + st.maxHp;
-      flash('tower-flash-hurt'); shake();
-    }
-    else if (t === 'bet_result') {
-      if (p.success) A().play('coin');
-      /* 锁定选项 + 对错高亮 + 结果提示条 */
-      var opts = app.querySelectorAll('.tower-quiz-opt');
-      for (var oi = 0; oi < opts.length; oi++) {
-        opts[oi].disabled = true;
-        if (oi === p.correctIndex) opts[oi].classList.add('is-correct');
-        if (oi === p.chosenIndex && !p.success) opts[oi].classList.add('is-wrong');
-      }
-      var panel = app.querySelector('.tower-quiz-panel');
-      if (panel) {
-        var toast = h('div', 'tower-bet-toast ' + (p.success ? 'is-success' : 'is-fail'));
-        toast.textContent = p.success ? ('押注成功：' + p.effectText) : ('押注失败：' + p.effectText + '（正解：' + p.correctText + '）');
-        panel.appendChild(toast);
-      }
-    }
-    else if (t === 'flashback') A().play('stun');
+    if (e.key === 'Escape') { E.skipQuestion(); return; }
+    if (qn.kind === 'quiz') { if (e.key >= '1' && e.key <= '4') E.submitQuizOption(+e.key - 1); return; }
+    if (/^[a-zA-Z]$/.test(e.key)) E.inputLetter(e.key);
   }
 
-  function init() { E().on(onEvent); }
   window.TowerUI = { render: render, init: init };
 })();
