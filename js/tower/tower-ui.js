@@ -8,7 +8,7 @@
   function h(t, c, x) { var d = document.createElement(t); if (c) d.className = c; if (x != null) d.innerHTML = x; return d; }
   function q(s) { return root ? root.querySelector(s) : null; }
   function qa(s) { return root ? root.querySelectorAll(s) : null; }
-  function st() { return E.getState(); }
+  function st() { return E.getState() || { phase: 'idle' }; }
   function asset(k) { return TD.ASSETS[k] || ''; }
   function icon(n) { return '<img src="' + asset('icons.' + n) + '" alt="">'; }
   function relicOf(id) { for (var i = 0; i < TD.RELICS.length; i++) if (TD.RELICS[i].id === id) return TD.RELICS[i]; return null; }

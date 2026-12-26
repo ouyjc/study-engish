@@ -117,7 +117,7 @@
       pendingSoul: 0, lastResult: null
     };
   }
-  function getState() { return state; }
+  function getState() { return state || { phase: 'idle' }; }
 
   /* ===== 怪物初始化与意图 ===== */
   function initMonster(defId) {
