@@ -4,18 +4,18 @@
 .tw-app *{box-sizing:border-box;}
 .tw-app.is-hidden,.tower-hidden{display:none!important;}
 /* 1. 舞台背景 + 反馈层 */
-.tower-stage-bg{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;z-index:0;transition:filter .4s ease;}
-.tower-stage-bg::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.7) 100%),linear-gradient(180deg,rgba(10,10,15,.6),rgba(15,10,25,.85));pointer-events:none;}
+.tower-stage-bg{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;z-index:0;pointer-events:none;transition:filter .4s ease;}
+.tower-stage-bg::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.7) 100%),linear-gradient(180deg,rgba(10,10,15,.6),rgba(15,10,25,.85));pointer-events:none;z-index:0;}
 .tower-stage-bg.is-boss{filter:saturate(1.2) hue-rotate(-15deg) brightness(.85);}
 .tower-stage-bg.is-boss::after{background:radial-gradient(ellipse at center,rgba(80,10,15,.2) 30%,rgba(40,0,5,.8) 100%);}
 .tower-stage-bg.is-phase2{filter:saturate(1.5) hue-rotate(-25deg) brightness(.8);}
 .tower-stage-bg.is-phase2::after{background:radial-gradient(ellipse at center,rgba(120,10,20,.3) 25%,rgba(50,0,8,.85) 100%);animation:tw-p2pulse 1.6s ease-in-out infinite;}
 @keyframes tw-p2pulse{0%,100%{opacity:.85}50%{opacity:1}}
-.tw-app>*:not(.tower-stage-bg){position:relative;z-index:1;}
+.tw-app>*:not(.tower-stage-bg){position:relative;z-index:2;}
 @keyframes tw-shake{0%,100%{transform:translate(0,0)}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-2px)}}
 .tw-app.is-shake{animation:tw-shake .35s ease;}
-.tower-flash-parry{position:absolute;inset:0;z-index:40;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(212,175,55,.4) 60%,transparent);animation:tw-flash .25s ease forwards;}
-.tower-flash-hurt{position:absolute;inset:0;z-index:40;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(220,38,38,.55) 100%);animation:tw-flash .4s ease forwards;}
+.tower-flash-parry{position:absolute;inset:0;z-index:10;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(212,175,55,.4) 60%,transparent);animation:tw-flash .25s ease forwards;}
+.tower-flash-hurt{position:absolute;inset:0;z-index:10;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(220,38,38,.55) 100%);animation:tw-flash .4s ease forwards;}
 @keyframes tw-flash{from{opacity:1}to{opacity:0}}
 /* 顶栏 HUD */
 .tower-hud{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(15,12,20,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(212,175,55,.3);font-size:13px;flex-wrap:wrap;box-sizing:border-box;width:100%;max-width:100%;}
@@ -69,7 +69,7 @@
 .tower-mhp-fill{height:100%;background:linear-gradient(90deg,#dc2626,#f87171);transition:width .35s ease;}
 .tower-mhp-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;z-index:2;pointer-events:none;}
 /* VFX 与飘字 */
-.tower-vfx-layer{position:absolute;inset:0;pointer-events:none;z-index:30;overflow:hidden;}
+.tower-vfx-layer{position:absolute;inset:0;pointer-events:none;z-index:10;overflow:hidden;}
 .tower-vfx-img{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);mix-blend-mode:screen;}
 .tower-vfx-img.vfx-slash{animation:tw-slash .3s ease forwards;}
 @keyframes tw-slash{0%{opacity:0;transform:translate(-50%,-50%) scale(.6) rotate(-20deg)}40%{opacity:1}100%{opacity:0;transform:translate(-30%,-60%) scale(1.3) rotate(10deg)}}
@@ -201,7 +201,7 @@
 .tower-shop-svc .tower-svc-price{position:absolute;top:-7px;right:-6px;font-size:9px;font-weight:700;color:var(--tw-gold);border:1px solid rgba(212,175,55,.5);border-radius:999px;padding:0 5px;background:rgba(40,32,15,.95);}
 .tower-shop-svc.is-boss{border-color:rgba(220,38,38,.55);color:#fca5a5;}
 /* 6. 大厅与移动端 */
-.tower-lobby{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));min-height:0;}
+.tower-lobby{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));min-height:0;position:relative;z-index:2;background-size:cover;background-position:center;background-repeat:no-repeat;}
 .tower-lobby-title{font-size:clamp(26px,6vw,40px);font-weight:800;letter-spacing:.12em;color:var(--tw-gold);text-shadow:0 0 24px rgba(212,175,55,.5),0 2px 6px #000;text-align:center;}
 .tower-lobby-sub{font-size:13px;color:#b8a890;text-align:center;}
 .tower-book-select{width:min(320px,86%);border:1px solid rgba(212,175,55,.45);border-radius:12px;background:rgba(25,20,30,.9);color:var(--tw-ink);font-size:15px;padding:10px 12px;cursor:pointer;}
