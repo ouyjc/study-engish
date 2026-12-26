@@ -1,10 +1,21 @@
-/* ===== tower-data.js：词塔试炼 v2.0 静态配置，挂载到 window.TowerData =====
-   内容：资源路径、怪物模板、章节配置（3层15关）、押注档位、遗物（12件）、战斗数值、局外存储键名。
+/* ===== tower-data.js：词塔试炼 v3.0 静态配置，挂载到 window.TowerData =====
+   内容：存档键、基础常量、资产台账、18 怪配置、招式、悬赏、商店、营地、13 遗物。
    约定：不使用 ES6 import/export，全部挂 window.TowerData。 */
 (function () {
   window.TowerData = window.TowerData || {};
 
-  /* ===== 资源路径表 ===== */
+  /* ===== 存档与基础常量 ===== */
+  var SAVE_KEY = 'tower.run.v3';
+  var SAVE_VERSION = 3;
+  var MAX_STRIKES = 3;
+  var MAX_SOUL = 3;
+  var EXECUTE_THRESHOLD = 0.2; // 20%
+  var POTION_HEAL = 6;
+  var POTION_MAX = 2;
+  var START_HP = 20;
+  var START_GOLD = 0;
+
+  /* ===== 资产路径台账 ===== */
   var ASSETS = {
     bg: {
       lobby: 'assets/tower/lobby_bg.webp',
@@ -21,7 +32,19 @@
       coin: 'assets/tower/icons/icon_coin.webp',
       potion: 'assets/tower/icons/icon_potion.webp',
       shield: 'assets/tower/icons/icon_shield.webp',
-      crown: 'assets/tower/icons/relic_crown.webp'
+      relic_ring: 'assets/tower/icons/relic_ring.webp',
+      relic_bracer: 'assets/tower/icons/relic_bracer.webp',
+      relic_lens: 'assets/tower/icons/relic_lens.webp',
+      relic_hourglass: 'assets/tower/icons/relic_hourglass.webp',
+      relic_quill: 'assets/tower/icons/relic_quill.webp',
+      relic_ink: 'assets/tower/icons/relic_ink.webp',
+      relic_scroll: 'assets/tower/icons/relic_scroll.webp',
+      relic_sword: 'assets/tower/icons/relic_sword.webp',
+      relic_eye: 'assets/tower/icons/relic_eye.webp',
+      relic_badge: 'assets/tower/icons/relic_badge.webp',
+      relic_dice: 'assets/tower/icons/relic_dice.webp',
+      relic_watch: 'assets/tower/icons/relic_watch.webp',
+      relic_crown: 'assets/tower/icons/relic_crown.webp'
     },
     vfx: {
       slash: 'assets/tower/vfx/vfx_slash.webp',
@@ -48,190 +71,187 @@
     }
   };
 
-  /* ===== 怪物模板 =====
-     type: normal 声形同显 | fog 盲听(遮挡拼写) | nemesis 宿敌复仇 | boss 守关
-     hp: 基础血量（引擎会按层数缩放）
-     blindCritMult: 迷雾未驱散盲听答对的暴击倍率
-     rounds: boss 专属，回合序列（normal/fog 交替） */
-  var MONSTERS = {
-    normal: {
-      type: 'normal',
-      name: '声形怪',
-      icon: '👾',
-      desc: '同时显示英文拼写与发音，听音选义。',
-      hp: 3,
-      blind: false,
-      blindCritMult: 1
+  /* ===== 四大招式 ===== */
+  var SKILLS = {
+    strike: {
+      id: 'strike',
+      key: '1',
+      name: '稳健斩',
+      type: 'spelling',
+      desc: '基础 8 伤；完美暴击 11 伤 + 攒 1 格魂火。',
+      baseDmg: 8,
+      critDmg: 11,
+      soulGain: 1
     },
-    fog: {
-      type: 'fog',
-      name: '迷雾怪',
-      icon: '🌫️',
-      desc: '只播发音、遮挡拼写；盲听答对触发暴击，可花费动作驱散迷雾。',
-      hp: 4,
-      blind: true,
-      blindCritMult: 1.8,
-      canDisperse: true /* 驱散后显露拼写、失去暴击 */
+    guard: {
+      id: 'guard',
+      key: '2',
+      name: '格挡 / 弹反',
+      type: 'quiz',
+      desc: '获 6 护盾；若怪亮红字重击，弹反无伤反弹 8 伤 + 眩晕 1 回合。',
+      shield: 6,
+      parryDmg: 8,
+      parryStun: 1
     },
-    nemesis: {
-      type: 'nemesis',
-      name: '宿敌怪',
-      icon: '😾',
-      desc: '之前答错逃跑的单词杀回马枪，答错会再次逃回宿敌池。',
-      hp: 3,
-      blind: false,
-      blindCritMult: 1,
-      nemesis: true /* 伤害 +1，答错不再入池（已在池中） */
+    heavy: {
+      id: 'heavy',
+      key: '3',
+      name: '破甲重斩',
+      type: 'spelling',
+      desc: '15 穿甲伤 + 攒 2 魂火 + 5 金币；对眩晕 ×1.5；破招吃 2 反击伤。',
+      baseDmg: 15,
+      soulGain: 2,
+      goldBonus: 5,
+      stunMult: 1.5,
+      failDmg: 2
     },
-    boss: {
-      type: 'boss',
-      name: '巴别蛇 · 第10层守关',
-      icon: '🐍',
-      desc: '多血量 Boss，普通回合与盲听回合交替。',
-      hp: 12,
-      blind: false,
-      blindCritMult: 1,
-      rounds: ['normal', 'fog', 'normal', 'fog', 'normal', 'fog'] /* 循环使用 */
+    soul_burst: {
+      id: 'soul_burst',
+      key: '4',
+      name: '魂火连斩',
+      type: 'combo',
+      desc: '耗 3 魂火，连劈 3 刀（每刀 7 伤），全中追加 8 终结伤。',
+      soulCost: 3,
+      hitDmg: 7,
+      finishDmg: 8
+    },
+    potion: {
+      id: 'potion',
+      key: 'Shift',
+      name: '暗黑圣水',
+      type: 'free',
+      desc: '免费行动，回 6 血，层间补满至 2 瓶。',
+      heal: POTION_HEAL
     }
   };
 
-  /* ===== 章节配置（3 章 18 怪 + 3 背景） =====
-     wordLenRange: 词长范围 [min, max]
-     attackIntervalMs: 基础攻速区间（毫秒）
-     flashMs: 闪记基础时长（毫秒）
-     图片路径统一以 assets/tower/ 开头，由 sw.js 的 TOWER_ASSETS_CACHE 按需缓存。 */
+  /* ===== 血眼悬赏 ===== */
+  var BOUNTIES = {
+    none: { id: 'none', name: '不接悬赏', desc: '正常数值开战。' },
+    greed: { id: 'greed', name: '贪婪悬赏', desc: '怪血 +25%，金币 ×1.6。', hpMult: 1.25, goldMult: 1.6 },
+    death: { id: 'death', name: '死斗悬赏', desc: '怪攻 +2，破招掉 2 血；金币 ×2.2，掉 1 圣水。', atkAdd: 2, failHp: 2, goldMult: 2.2, potionDrop: 1 }
+  };
+
+  /* ===== 黑市商店与营地 ===== */
+  var SHOP_CONFIG = {
+    relicPrices: [55, 75, 95],
+    potionPrice: 25,
+    forgePrice: 40,
+    redeemPrice: 20,
+    refreshPrice: 15
+  };
+
+  var CAMP_ACTIONS = {
+    heal: { id: 'heal', name: '休整', desc: '回复 45% 血量。', pct: 0.45 },
+    upgrade_potion: { id: 'upgrade_potion', name: '强化圣水', desc: '圣水回复 +3 且补 1 瓶。', healAdd: 3, potionAdd: 1 },
+    purify: { id: 'purify', name: '净化错词', desc: '净化 2 个宿敌错词，开局获 2 魂火。', count: 2, soulGain: 2 }
+  };
+
+  var SUPPLY_REWARDS = [
+    { id: 'gold', name: '+15 金币', gold: 15 },
+    { id: 'heal', name: '回 5 血', hp: 5 },
+    { id: 'atk', name: '攻击 +1', atk: 1 }
+  ];
+
+  /* ===== 13 件遗物 ===== */
+  var RELICS = [
+    { id: 'ring', name: '绯红魔戒', build: 'parry', icon: 'assets/tower/icons/relic_ring.webp', price: 55, desc: '弹反回 3 血。', heal: 3 },
+    { id: 'bracer', name: '雷霆护腕', build: 'parry', icon: 'assets/tower/icons/relic_bracer.webp', price: 75, desc: '弹反降天雷 8 伤。', dmg: 8 },
+    { id: 'lens', name: '洞察透镜', build: 'parry', icon: 'assets/tower/icons/relic_lens.webp', price: 55, desc: '四选一 +3秒，排 1 错项。', timeAdd: 3, exclude: 1 },
+    { id: 'hourglass', name: '凝时沙漏', build: 'parry', icon: 'assets/tower/icons/relic_hourglass.webp', price: 95, desc: '眩晕延至 2 回合。', stunTurns: 2 },
+    { id: 'quill', name: '暗影羽笔', build: 'spell', icon: 'assets/tower/icons/relic_quill.webp', price: 55, desc: '完美触发 4 伤暗影斩。', dmg: 4 },
+    { id: 'ink', name: '炽焰墨水', build: 'spell', icon: 'assets/tower/icons/relic_ink.webp', price: 75, desc: '重斩挂 3 回合灼烧（每回合 3 血）。', burnTurns: 3, burnDmg: 3 },
+    { id: 'scroll', name: '残缺古卷', build: 'spell', icon: 'assets/tower/icons/relic_scroll.webp', price: 95, desc: '自动填首尾，符文心 +1。', strikesAdd: 1 },
+    { id: 'sword', name: '噬魂短剑', build: 'soul', icon: 'assets/tower/icons/relic_sword.webp', price: 75, desc: '开局 1 魂火，连斩每刀 +3。', soulStart: 1, dmgAdd: 3 },
+    { id: 'eye', name: '血眼徽记', build: 'bounty', icon: 'assets/tower/icons/relic_eye.webp', price: 55, desc: '打赢悬赏战，永久伤害 +2。', dmgAdd: 2 },
+    { id: 'badge', name: '荆棘铁徽', build: 'def', icon: 'assets/tower/icons/relic_badge.webp', price: 75, desc: '护盾留 50%，反弹 3 伤。', shieldPct: 0.5, reflect: 3 },
+    { id: 'dice', name: '命运魔骰', build: 'luck', icon: 'assets/tower/icons/relic_dice.webp', price: 95, desc: '破招 40% 免罚，反 5 伤。', chance: 0.4, dmg: 5 },
+    { id: 'watch', name: '裂隙怀表', build: 'sustain', icon: 'assets/tower/icons/relic_watch.webp', price: 75, desc: '击杀回 2 血，层间多 1 圣水。', heal: 2, potionAdd: 1 },
+    { id: 'crown', name: '荆棘王冠', build: 'eco', icon: 'assets/tower/icons/relic_crown.webp', price: 95, desc: '商店 7 折，处决多掉 15 金币。', discount: 0.7, goldBonus: 15 }
+  ];
+
+  /* ===== 3 大章 × 18 怪配置 ===== */
   var CHAPTERS = [
     {
       id: 1,
       name: '迷雾荒野',
-      range: [1, 10],
       bg: 'assets/tower/ch1_bg.webp',
       wordLenRange: [4, 6],
-      attackIntervalMs: 7500,
-      flashMs: 2400,
-      normal: [
-        { name: '幽冥符文渡鸦', img: 'assets/tower/ch1_n1.webp' },
-        { name: '幽冥荆棘树灵', img: 'assets/tower/ch1_n2.webp' },
-        { name: '紫焰魔音邪典卷轴', img: 'assets/tower/ch1_n3.webp' }
+      nodes: [
+        { type: 'normal', monster: 'ch1_n1' },
+        { type: 'fog', monster: 'ch1_fog' },
+        { type: 'branch', elite: 'ch1_nemesis', camp: true },
+        { type: 'shop' },
+        { type: 'boss', monster: 'ch1_boss' }
       ],
-      fog: { name: '紫雾锁链幽魂法师', img: 'assets/tower/ch1_fog.webp' },
-      nemesis: { name: '血影深渊铠骑士', img: 'assets/tower/ch1_nemesis.webp' },
-      boss: { name: '紫焰藏书堡垒魔像', img: 'assets/tower/ch1_boss.webp' }
+      monsters: {
+        ch1_n1: { id: 'ch1_n1', name: '幽冥符文渡鸦', img: 'assets/tower/ch1_n1.webp', hp: 28, atk: 4, traits: ['flash'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch1_n2: { id: 'ch1_n2', name: '枯骨残响', img: 'assets/tower/ch1_n2.webp', hp: 32, atk: 4, traits: ['decay'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch1_n3: { id: 'ch1_n3', name: '紫晶魔涡', img: 'assets/tower/ch1_n3.webp', hp: 30, atk: 5, traits: ['scramble'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch1_fog: { id: 'ch1_fog', name: '迷雾低语者', img: 'assets/tower/ch1_fog.webp', hp: 36, atk: 5, traits: ['fog'], intents: ['atk', 'atk'], gold: [30, 40] },
+        ch1_nemesis: { id: 'ch1_nemesis', name: '猩红断刃骑士', img: 'assets/tower/ch1_nemesis.webp', hp: 46, atk: 6, traits: ['intent_heavy', 'nemesis'], intents: ['shield', 'heavy'], gold: [50, 65] },
+        ch1_boss: { id: 'ch1_boss', name: '暗影城主·莫德雷德', img: 'assets/tower/ch1_boss.webp', hp: 75, atk: 7, traits: ['intent_heavy', 'flash', 'phase2'], intents: ['shield', 'heavy', 'atk'], gold: [0, 0] }
+      }
     },
     {
       id: 2,
       name: '回音书库',
-      range: [11, 20],
       bg: 'assets/tower/ch2_bg.webp',
-      wordLenRange: [6, 9],
-      attackIntervalMs: 6500,
-      flashMs: 2100,
-      normal: [
-        { name: '浮空魔典', img: 'assets/tower/ch2_n1.webp' },
-        { name: '幽魂骷髅', img: 'assets/tower/ch2_n2.webp' },
-        { name: '书库守墓人', img: 'assets/tower/ch2_n3.webp' }
+      wordLenRange: [6, 8],
+      nodes: [
+        { type: 'normal', monster: 'ch2_n1' },
+        { type: 'fog', monster: 'ch2_fog' },
+        { type: 'branch', elite: 'ch2_nemesis', camp: true },
+        { type: 'shop' },
+        { type: 'boss', monster: 'ch2_boss' }
       ],
-      fog: { name: '回音无面伶人', img: 'assets/tower/ch2_fog.webp' },
-      nemesis: { name: '死亡骑士', img: 'assets/tower/ch2_nemesis.webp' },
-      boss: { name: '残破石像鬼', img: 'assets/tower/ch2_boss.webp' }
+      monsters: {
+        ch2_n1: { id: 'ch2_n1', name: '禁忌魔典', img: 'assets/tower/ch2_n1.webp', hp: 42, atk: 5, traits: ['scramble'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch2_n2: { id: 'ch2_n2', name: '黑铁重甲卫', img: 'assets/tower/ch2_n2.webp', hp: 48, atk: 6, traits: ['intent_heavy'], intents: ['shield', 'heavy'], gold: [24, 32] },
+        ch2_n3: { id: 'ch2_n3', name: '蚀时沙漏法师', img: 'assets/tower/ch2_n3.webp', hp: 44, atk: 6, traits: ['haste'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch2_fog: { id: 'ch2_fog', name: '灰烬盲影', img: 'assets/tower/ch2_fog.webp', hp: 50, atk: 6, traits: ['fog', 'decay'], intents: ['atk', 'atk'], gold: [30, 40] },
+        ch2_nemesis: { id: 'ch2_nemesis', name: '噬词镰刃使', img: 'assets/tower/ch2_nemesis.webp', hp: 62, atk: 7, traits: ['intent_heavy', 'nemesis'], intents: ['shield', 'heavy'], gold: [50, 65] },
+        ch2_boss: { id: 'ch2_boss', name: '堕落翼魔·阿撒托', img: 'assets/tower/ch2_boss.webp', hp: 105, atk: 8, traits: ['intent_heavy', 'scramble', 'phase2'], intents: ['shield', 'heavy', 'atk'], gold: [0, 0] }
+      }
     },
     {
       id: 3,
       name: '终焉尖塔',
-      range: [21, 9999],
       bg: 'assets/tower/ch3_bg.webp',
       wordLenRange: [7, 15],
-      attackIntervalMs: 5600,
-      flashMs: 1850,
-      normal: [
-        { name: '虚空魔眼', img: 'assets/tower/ch3_n1.webp' },
-        { name: '暗影圣堂卫士', img: 'assets/tower/ch3_n2.webp' },
-        { name: '腐蚀骨兵', img: 'assets/tower/ch3_n3.webp' }
+      nodes: [
+        { type: 'normal', monster: 'ch3_n1' },
+        { type: 'fog', monster: 'ch3_fog' },
+        { type: 'branch', elite: 'ch3_nemesis', camp: true },
+        { type: 'shop' },
+        { type: 'boss', monster: 'ch3_boss' }
       ],
-      fog: { name: '虚空耳语者', img: 'assets/tower/ch3_fog.webp' },
-      nemesis: { name: '堕落侍女', img: 'assets/tower/ch3_nemesis.webp' },
-      boss: { name: '词塔巨龙', img: 'assets/tower/ch3_boss.webp' }
+      monsters: {
+        ch3_n1: { id: 'ch3_n1', name: '深渊血眼', img: 'assets/tower/ch3_n1.webp', hp: 58, atk: 7, traits: ['gaze'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch3_n2: { id: 'ch3_n2', name: '紫焰冥戟骑士', img: 'assets/tower/ch3_n2.webp', hp: 64, atk: 8, traits: ['intent_heavy'], intents: ['shield', 'heavy'], gold: [24, 32] },
+        ch3_n3: { id: 'ch3_n3', name: '腐朽爬行者', img: 'assets/tower/ch3_n3.webp', hp: 60, atk: 7, traits: ['decay', 'gaze'], intents: ['atk', 'atk'], gold: [24, 32] },
+        ch3_fog: { id: 'ch3_fog', name: '虚空无面者', img: 'assets/tower/ch3_fog.webp', hp: 68, atk: 8, traits: ['fog', 'haste'], intents: ['atk', 'atk'], gold: [30, 40] },
+        ch3_nemesis: { id: 'ch3_nemesis', name: '终焉死神', img: 'assets/tower/ch3_nemesis.webp', hp: 82, atk: 9, traits: ['nemesis', 'gaze', 'intent_heavy'], intents: ['shield', 'heavy'], gold: [50, 65] },
+        ch3_boss: { id: 'ch3_boss', name: '词塔之主·万言魔神', img: 'assets/tower/ch3_boss.webp', hp: 145, atk: 10, traits: ['intent_heavy', 'gaze', 'nemesis', 'phase2'], intents: ['shield', 'heavy', 'atk'], gold: [0, 0] }
+      }
     }
   ];
 
-  /* ===== 战前「魔眼押注」3 档配置 + 跳过 ===== */
-  var BET_TIERS = {
-    skip: {
-      id: 'skip',
-      name: '跳过直打',
-      timeLimitMs: 0,
-      success: null,
-      fail: null
-    },
-    tier1: {
-      id: 'tier1',
-      name: '一档·试探',
-      timeLimitMs: 8000,
-      success: { shield: 2, flashMsBonus: 500 },
-      fail: { attackSpeedPct: 0.10 }
-    },
-    tier2: {
-      id: 'tier2',
-      name: '二档·贪婪',
-      timeLimitMs: 6000,
-      success: { damagePct: 0.40, goldPct: 0.50 },
-      fail: { flashMsHalf: true }
-    },
-    tier3: {
-      id: 'tier3',
-      name: '三档·死斗',
-      timeLimitMs: 4000,
-      success: { damageDouble: true, stunStartPct: 0.50, goldDouble: true },
-      fail: { attackPlus: 1, typoHpLoss: 1 }
-    }
-  };
-
-  /* ===== 遗物（12 件，分 3 流派 parry / combo / gambler）===== */
-  var RELICS = [
-    /* 弹反流 */
-    { id: 'ring', name: '振刀血戒', build: 'parry', icon: 'assets/tower/icons/relic_ring.webp', desc: '极限弹反成功回复 1 点生命' },
-    { id: 'bracer', name: '雷霆护腕', build: 'parry', icon: 'assets/tower/icons/relic_bracer.webp', desc: '极限弹反额外降下天雷造成 6 点伤害' },
-    { id: 'lens', name: '时光透镜', build: 'parry', icon: 'assets/tower/icons/relic_lens.webp', desc: '极限弹反红金窗口加宽 40%' },
-    { id: 'hourglass', name: '滞时沙漏', build: 'parry', icon: 'assets/tower/icons/relic_hourglass.webp', desc: '怪物眩晕持续时间 +1.5 秒' },
-    /* 连击狂暴流 */
-    { id: 'quill', name: '音律羽笔', build: 'combo', icon: 'assets/tower/icons/relic_quill.webp', desc: '连续敲对 8 个字母零失误触发暗影斩（额外 5 伤害）' },
-    { id: 'ink', name: '余烬墨水', build: 'combo', icon: 'assets/tower/icons/relic_ink.webp', desc: '2.5 秒内打完单词给怪物附加灼烧（每秒扣 1 血，持续 4 秒）' },
-    { id: 'scroll', name: '残缺羊皮卷', build: 'combo', icon: 'assets/tower/icons/relic_scroll.webp', desc: '自动填好每词首尾字母，但怪物攻速 +20%' },
-    { id: 'sword', name: '处决断剑', build: 'combo', icon: 'assets/tower/icons/relic_sword.webp', desc: '眩晕爆发期每敲对 1 个字母伤害 +1' },
-    /* 赌徒绝境流 */
-    { id: 'eye', name: '贪婪魔眼', build: 'gambler', icon: 'assets/tower/icons/relic_eye.webp', desc: '每次战前押注成功，本局永久基础伤害 +2' },
-    { id: 'badge', name: '荆棘徽章', build: 'gambler', icon: 'assets/tower/icons/relic_badge.webp', desc: '身上每背负 1 个 Debuff，造成的所有伤害 +50%' },
-    { id: 'dice', name: '命运骰子', build: 'gambler', icon: 'assets/tower/icons/relic_dice.webp', desc: '押注失败吃 Debuff 时，50% 概率反向转化为随机增益 Buff' },
-    { id: 'watch', name: '幽蓝怀表', build: 'gambler', icon: 'assets/tower/icons/relic_watch.webp', desc: '闪回（Tab）读条前蹿代价减半，且闪记时间 +0.4 秒' }
-  ];
-
-  /* ===== 战斗数值（v2.0 实时战斗平衡常量） ===== */
-  var BALANCE = {
-    stagesPerChapter: 5,
-    totalChapters: 3,
-    campStageIndex: 3, /* 每章第 3 关后/第 4 关提供营地分叉 */
-    maxHp: 20,
-    potionsPerChapter: 2,
-    potionHeal: 4,
-    parryWindowMs: 1200,
-    stunDurationMs: 4800,
-    typoPenaltyPct: 0.10,
-    flashbackPenaltyPct: 0.20,
-    stunWordFinishBonus: 2
-  };
-
-  /* ===== 局外存储键名 ===== */
-  var STORAGE_KEYS = {
-    stats: 'tower.stats.v1',       /* 局外统计：{ runs, wins, bestFloor, totalKills, totalGold } */
-    bestFloor: 'tower.bestFloor.v1', /* 历史最高层数（数字） */
-    savedRun: 'tower.run.v1'       /* 局内断点续玩快照 */
-  };
-
+  window.TowerData.SAVE_KEY = SAVE_KEY;
+  window.TowerData.SAVE_VERSION = SAVE_VERSION;
+  window.TowerData.MAX_STRIKES = MAX_STRIKES;
+  window.TowerData.MAX_SOUL = MAX_SOUL;
+  window.TowerData.EXECUTE_THRESHOLD = EXECUTE_THRESHOLD;
+  window.TowerData.POTION_HEAL = POTION_HEAL;
+  window.TowerData.POTION_MAX = POTION_MAX;
+  window.TowerData.START_HP = START_HP;
+  window.TowerData.START_GOLD = START_GOLD;
   window.TowerData.ASSETS = ASSETS;
-  window.TowerData.MONSTERS = MONSTERS;
-  window.TowerData.CHAPTERS = CHAPTERS;
-  window.TowerData.BET_TIERS = BET_TIERS;
+  window.TowerData.SKILLS = SKILLS;
+  window.TowerData.BOUNTIES = BOUNTIES;
+  window.TowerData.SHOP_CONFIG = SHOP_CONFIG;
+  window.TowerData.CAMP_ACTIONS = CAMP_ACTIONS;
+  window.TowerData.SUPPLY_REWARDS = SUPPLY_REWARDS;
   window.TowerData.RELICS = RELICS;
-  window.TowerData.BALANCE = BALANCE;
-  window.TowerData.STORAGE_KEYS = STORAGE_KEYS;
+  window.TowerData.CHAPTERS = CHAPTERS;
 })();

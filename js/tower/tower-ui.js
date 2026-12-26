@@ -75,7 +75,7 @@
   function hud(a, st) {
     var bar = h('div', 'tower-hud');
     bar.appendChild(h('span', null, st.chapter + '-' + st.stage));
-    var hp = h('div', 'tower-hp-bar'); var f = h('div', 'tower-hp-fill'); f.style.width = (st.hp / st.maxHp * 100) + '%'; hp.appendChild(f); bar.appendChild(hp);
+    var hp = h('div', 'tower-hp-bar'); var f = h('div', 'tower-hp-fill'); f.style.width = (st.hp / st.maxHp * 100) + '%'; hp.appendChild(f); hp.appendChild(h('span', 'tower-hp-text', st.hp + '/' + st.maxHp)); bar.appendChild(hp);
     if (st.shield > 0) bar.appendChild(h('span', 'tower-shield-badge', '🛡' + st.shield));
     var coin = h('span', 'tower-coin'); var ci = h('img', 'tower-hud-icon'); ci.src = D().ASSETS.icons.coin; coin.appendChild(ci); coin.appendChild(h('span', null, st.gold)); bar.appendChild(coin);
     var pot = h('button', 'tower-potion-btn'); var pi = h('img', 'tower-hud-icon'); pi.src = D().ASSETS.icons.potion; pot.appendChild(pi);
@@ -207,8 +207,8 @@
       mf.style.width = Math.max(0, cs.monster.hp / cs.monster.maxHp * 100) + '%';
       sf.style.width = Math.min(100, (cs.letterCombo || 0) * 5) + '%';
       if (cs.inParryWindow) img.classList.add('is-parry-window'); else img.classList.remove('is-parry-window');
-      if (cs.stunned) { stunB.style.display = ''; stf.style.width = (cs.stunLeftMs / D().BALANCE.stunDurationMs * 100) + '%'; }
-      else stunB.style.display = 'none';
+      if (cs.stunned) { bars.classList.add('is-stunned'); stf.style.width = (cs.stunLeftMs / D().BALANCE.stunDurationMs * 100) + '%'; }
+      else bars.classList.remove('is-stunned');
       updatePlayerHud(E().getState());
       S.raf = requestAnimationFrame(tick);
     }
@@ -334,6 +334,18 @@
     else if (t === 'stun_start') { var wb3 = app.querySelector('.tower-word-box'); if (wb3) wb3.classList.add('is-burst'); }
     else if (t === 'stun_end') { var wb4 = app.querySelector('.tower-word-box'); if (wb4) wb4.classList.remove('is-burst'); }
     else if (t === 'potion_used') { A().play('heal'); updatePlayerHud(st); }
+    else if (t === 'monster_defeated') {
+      A().play(p.isBoss ? 'victory' : 'slash');
+      var mf2 = app.querySelector('.tower-mhp-fill'); if (mf2) mf2.style.width = '0%';
+      var im3 = app.querySelector('.tower-monster-img'); if (im3) { im3.classList.remove('is-idle', 'is-attack', 'is-hit', 'is-parry-window', 'is-stunned'); im3.classList.add('is-dying'); }
+      var arena3 = app.querySelector('.tower-arena') || app.querySelector('.tw-app');
+      if (arena3) { var bn = h('div', 'tower-kill-banner', p.isBoss ? 'BOSS 讨伐成功！' : ('击破！+' + p.goldEarned + ' 金币')); arena3.appendChild(bn); setTimeout(function () { if (bn.parentNode) bn.parentNode.removeChild(bn); }, 950); }
+    }
+    else if (t === 'player_defeated') {
+      var hpF = app.querySelector('.tower-hp-fill'); if (hpF) hpF.style.width = '0%';
+      var hpT = app.querySelector('.tower-hp-text'); if (hpT) hpT.textContent = '0/' + st.maxHp;
+      flash('tower-flash-hurt'); shake();
+    }
     else if (t === 'bet_result') {
       if (p.success) A().play('coin');
       /* 锁定选项 + 对错高亮 + 结果提示条 */

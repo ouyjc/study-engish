@@ -1,26 +1,14 @@
-/* ===== tower-engine.js：词塔试炼 v2.0 局内流转引擎，挂载到 window.TowerEngine =====
-   职责：状态机流转、词库抽词、战前押注、战斗代理、战后结算、存档。
-   依赖：window.TowerData, window.TowerCombat, window.App.words。
-   约定：不使用 ES6 import/export。 */
+/* ===== tower-engine.js：词塔试炼 v3.0 纯回合制引擎，挂载 window.TowerEngine =====
+   不依赖 tower-combat.js / requestAnimationFrame。阶段枚举见 docs/tower-v3-master.md §7.2。 */
 (function () {
   var TD = window.TowerData;
-  var TC = window.TowerCombat;
-  var B = TD.BALANCE;
-  var SK = TD.STORAGE_KEYS;
-
-  /* ===== 内部状态 ===== */
-  var state = {
-    phase: 'idle', // idle|bet_select|bet_quiz|combat|reward|branch|camp|victory|defeat
-    maxHp: 20, hp: 20, shield: 0, gold: 0, potions: 2, potionHeal: 4,
-    relics: [], permanentAtkBonus: 0, wrongWords: [], nemesisWords: [],
-    chapter: 1, stage: 1, debuffCount: 0,
-    monster: null, buffs: {},
-    betTimer: null, betQuestion: null, betTier: null, quizSettled: false,
-    bookKey: null, allWords: []
-  };
+  var SK = TD.SKILLS, BOUNTIES = TD.BOUNTIES, CHAPTERS = TD.CHAPTERS;
   var listeners = [];
+  var state = null;
+  var quizTimer = null;   /* 四选一倒计时，单次可清理 */
+  var failTimer = null;   /* 破招正解停留 */
+  var quizLocked = false; /* 防重入锁 */
 
-  /* ===== 工具 ===== */
   function emit(type, payload) {
     var ev = { type: type, payload: payload || {}, state: getState() };
     for (var i = 0; i < listeners.length; i++) listeners[i](ev);
@@ -29,8 +17,8 @@
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
-  function pickN(a, n) { return shuffle(a.slice()).slice(0, n); }
   function hasRelic(id) { return state.relics.indexOf(id) >= 0; }
+  function relic(id) { for (var i = 0; i < TD.RELICS.length; i++) if (TD.RELICS[i].id === id) return TD.RELICS[i]; return null; }
   function cleanMeaning(raw) {
     var s = String(raw || '');
     s = s.replace(/\[[^\]]*\]/g, '').replace(/<<[^>]*>>/g, '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '');
@@ -38,10 +26,9 @@
     s = p.slice(0, 2).join('；') || String(raw || '').trim();
     return s.length > 16 ? s.slice(0, 16) : s;
   }
+  function isAlphaWord(w) { return /^[a-zA-Z]+$/.test(String(w || '')); }
 
-  /* ===== 词库加载 =====
-     bookKey === 'all'：合并全部词书并去重；单本：仅该本。
-     返回过滤后的词池（含 word + meaning）。调用方须先 ensure 加载。 */
+  /* ===== 词库加载与安全抽词 ===== */
   function collectWords(bookKey) {
     var books = (window.App && window.App.words && window.App.words.getBooks) ? window.App.words.getBooks() : [];
     var all = [];
@@ -51,261 +38,656 @@
     var seen = {}, out = [];
     for (var j = 0; j < all.length; j++) {
       var w = all[j];
-      if (!w || !w.word || !w.meaning) continue;
+      if (!w || !w.word || !w.meaning || !isAlphaWord(w.word)) continue;
       var key = String(w.word).toLowerCase();
       if (seen[key]) continue;
-      seen[key] = 1; out.push(w);
+      seen[key] = 1; out.push({ word: key, cn: cleanMeaning(w.meaning), phonetic: String(w.phonetic || '') });
     }
     return out;
   }
-  function loadWords(bookKey) { state.allWords = collectWords(bookKey); }
-
-  /* ===== 抽词器 ===== */
-  function getChapterWords() {
-    var ch = TD.CHAPTERS[state.chapter - 1];
-    var r = ch.wordLenRange;
-    var pool = state.allWords.filter(function (w) {
-      var l = w.word.length; return l >= r[0] && l <= r[1];
-    });
+  function loadWords(bookKey) {
+    var W = window.App && window.App.words;
+    if (W) { if (bookKey === 'all') { if (W.ensureBooks) W.ensureBooks(); } else if (W.ensureBook) W.ensureBook(bookKey); }
+    state.allWords = collectWords(bookKey);
+  }
+  function chapterWords() {
+    var r = CHAPTERS[state.chapter - 1].wordLenRange;
+    var pool = state.allWords.filter(function (w) { return w.word.length >= r[0] && w.word.length <= r[1]; });
     return pool.length ? pool : state.allWords;
   }
-  /* 词对象统一映射为 {word, cn, phonetic}：中文取 meaning，音标取 phonetic（如有） */
-  function toWordObj(w) {
-    if (!w || !w.word) return { word: 'tower', cn: '' };
-    return { word: String(w.word).toLowerCase(), cn: String(w.meaning || w.cn || ''), phonetic: String(w.phonetic || '') };
+  function shortWords() {
+    var pool = state.allWords.filter(function (w) { return w.word.length >= 3 && w.word.length <= 5; });
+    return pool.length ? pool : state.allWords;
   }
-  function wordProvider() {
-    return {
-      next: function () {
-        if (state.chapter === 3 && state.nemesisWords.length && Math.random() < 0.4) {
-          var i = Math.floor(Math.random() * state.nemesisWords.length);
-          return toWordObj(state.nemesisWords.splice(i, 1)[0]);
-        }
-        var pool = getChapterWords();
-        if (!pool.length) return { word: 'tower', cn: '' };
-        return toWordObj(pool[Math.floor(Math.random() * pool.length)]);
-      },
-      short: function () {
-        var pool = state.allWords.filter(function (w) { return w.word.length >= 3 && w.word.length <= 5; });
-        if (!pool.length) pool = state.allWords;
-        if (!pool.length) return { word: 'cat', cn: '' };
-        return toWordObj(pool[Math.floor(Math.random() * pool.length)]);
-      }
-    };
-  }
-
-  /* ===== 怪物生成 ===== */
-  function spawnMonster() {
-    var ch = TD.CHAPTERS[state.chapter - 1];
-    var s = state.stage;
-    var hp, atk, type = 'normal';
-    if (s === 5) { type = 'boss'; hp = [65, 95, 135][state.chapter - 1]; atk = [2, 3, 4][state.chapter - 1] + 1; }
-    else if (s === 3) { type = Math.random() < 0.5 ? 'fog' : 'normal'; hp = [34, 50, 70][state.chapter - 1] + Math.floor(Math.random() * 5); atk = [2, 3, 4][state.chapter - 1]; }
-    else if (s === 4) { type = 'nemesis'; hp = [34, 50, 70][state.chapter - 1] + Math.floor(Math.random() * 5); atk = [2, 3, 4][state.chapter - 1]; }
-    else { hp = [24, 38, 54][state.chapter - 1] + Math.floor(Math.random() * 5); atk = [2, 3, 4][state.chapter - 1]; }
-    /* 直接挂载验证过的完整图片路径，避免 UI 层再解析 chapter 索引 */
-    var tpl = (type === 'normal') ? ch.normal[0] : ch[type];
-    var img = tpl && tpl.img ? tpl.img : ch.normal[0].img;
-    var name = tpl && tpl.name ? tpl.name : '';
-    state.monster = { type: type, hp: hp, maxHp: hp, atkDmg: atk, atkIntervalMs: ch.attackIntervalMs, flashMs: ch.flashMs, img: img, name: name };
-  }
-
-  /* ===== 战斗启停 ===== */
-  /* 延迟进战的 timer，切走/暂停/重开时必须清掉，防止误触发 */
-  var combatDelayTimer = null;
-  function clearCombatDelay() { if (combatDelayTimer) { clearTimeout(combatDelayTimer); combatDelayTimer = null; } }
-  function startCombat() {
-    clearCombatDelay();
-    state.phase = 'combat';
-    spawnMonster();
-    TC.start({ monster: state.monster, player: state, buffs: state.buffs, relics: state.relics, wordProvider: wordProvider(), onEmit: emit }, {
-      onMonsterDead: onMonsterDead, onPlayerDead: onPlayerDead
-    });
-    /* 同时 emit 'combat' 与 'combat_start'：UI 监听 'combat' 触发阶段渲染，'combat_start' 供音效/BGM */
-    emit('combat', {});
-    emit('combat_start', {});
-  }
-  function onMonsterDead() {
-    var gold = state.monster.maxHp * 2 + (state.buffs.goldPct ? Math.floor(state.monster.maxHp * state.buffs.goldPct) : 0);
-    state.gold += gold;
-    if (state.chapter === 3 && state.stage === 5) { state.phase = 'victory'; clearSave(); emit('victory', {}); return; }
-    if (state.stage === 5) {
-      state.hp = Math.min(state.maxHp, state.hp + Math.floor(state.maxHp / 2));
-      state.potions = 2; state.chapter++; state.stage = 1;
-      state.phase = 'reward'; offerRelics(); emit('reward', {}); return;
-    }
-    state.phase = 'reward'; offerRelics(); emit('reward', {});
-  }
-  function onPlayerDead() { state.phase = 'defeat'; clearSave(); emit('defeat', {}); }
-
-  /* ===== 遗物 ===== */
-  function offerRelics() {
-    var avail = TD.RELICS.filter(function (r) { return !hasRelic(r.id); });
-    state.relicOffer = pickN(avail, 3);
-  }
-  function chooseRelic(id) {
-    if (state.relicOffer) { state.relics.push(id); state.relicOffer = null; }
-    advance();
-  }
-  function skipRelic() { state.relicOffer = null; advance(); }
-  function advance() {
-    if (state.stage === 3) { state.phase = 'branch'; emit('branch', {}); return; }
-    state.stage++;
-    state.phase = 'bet_select'; saveRun(); emit('bet_select', {});
-  }
-
-  /* ===== 分叉与营地 ===== */
-  function chooseBranch(t) {
-    if (t === 'battle') { state.stage = 4; state.phase = 'bet_select'; saveRun(); emit('bet_select', {}); }
-    else { state.phase = 'camp'; emit('camp', {}); }
-  }
-  function chooseCampAction(a) {
-    if (a === 'heal') state.hp = Math.min(state.maxHp, state.hp + Math.floor(state.maxHp * 0.4));
-    else if (a === 'upgrade_potion') { state.potionHeal += 2; state.potions++; }
-    else if (a === 'purify') state.nemesisWords = state.nemesisWords.slice(0, Math.max(0, state.nemesisWords.length - 2));
-    state.stage = 5; state.phase = 'bet_select'; saveRun(); emit('bet_select', {});
-  }
-
-  /* ===== 押注 ===== */
-  function chooseBetTier(id) {
-    state.betTier = id;
-    if (id === 'skip') { startCombat(); return; }
-    state.phase = 'bet_quiz';
-    state.quizSettled = false;
-    /* 题干 = 英文原词；选项 = 4 个互不重复中文释义（1 正解 + 3 干扰） */
-    var pool = state.allWords.length ? state.allWords : [{ word: 'tower', meaning: '塔' }];
-    var w = pool[Math.floor(Math.random() * pool.length)];
-    var correct = cleanMeaning(w.meaning);
-    var distract = [];
-    for (var i = 0; i < pool.length && distract.length < 3; i++) {
-      var dm = cleanMeaning(pool[i].meaning);
-      if (dm && dm !== correct && distract.indexOf(dm) === -1) distract.push(dm);
-    }
-    var opts = shuffle([correct].concat(distract));
-    state.betQuestion = { word: w.word, correct: correct, options: opts, correctIndex: opts.indexOf(correct) };
-    state.betTimer = setTimeout(function () { submitBetAnswer(-1); }, TD.BET_TIERS[id].timeLimitMs);
-    emit('bet_quiz', { question: state.betQuestion, tier: id });
-  }
-  function submitBetAnswer(idx) {
-    if (state.quizSettled) return;          /* 防重入：超时/点击只结算一次 */
-    state.quizSettled = true;
-    clearTimeout(state.betTimer); state.betTimer = null;
-    var q = state.betQuestion;
-    var ok = idx === q.correctIndex;
-    var effectText = '';
-    if (ok) {
-      if (state.betTier === 'tier1') { state.shield += 2; state.buffs.flashMsBonus = 500; effectText = '护盾+2，闪记+0.5s'; }
-      if (state.betTier === 'tier2') { state.buffs.damagePct = 0.4; state.buffs.goldPct = 0.5; effectText = '伤害+40%，金币+50%'; }
-      if (state.betTier === 'tier3') { state.buffs.damagePct = 1.0; state.buffs.stunStartPct = 0.5; state.buffs.goldPct = 1.0; effectText = '伤害翻倍，眩晕开局，金币翻倍'; }
-      if (hasRelic('eye')) { state.permanentAtkBonus += 2; effectText += '，鹰眼攻击+2'; }
-    } else {
-      if (hasRelic('dice') && Math.random() < 0.5) {
-        state.buffs.damagePct = 0.2; state.buffs.shield = 1; effectText = '骰子保底：伤害+20%，护盾+1';
-      } else {
-        if (state.betTier === 'tier1') { state.buffs.attackSpeedPct = 0.1; effectText = '怪攻速+10%'; }
-        if (state.betTier === 'tier2') { state.buffs.flashMsHalf = true; effectText = '闪记时间减半'; }
-        if (state.betTier === 'tier3') { state.buffs.attackPlus = 1; state.buffs.tier3Fail = true; effectText = '怪攻+1，错字扣1血'; }
-        state.debuffCount++;
+  /* 抽词：宿敌/死神战优先抽本局 wrongWords；带最大重试与兜底，绝不卡死 */
+  function drawWord(preferWrong) {
+    var maxTries = 50, i, w;
+    if (preferWrong && state.wrongWords.length) {
+      for (i = 0; i < maxTries; i++) {
+        w = state.wrongWords[Math.floor(Math.random() * state.wrongWords.length)];
+        if (w && w.word && isAlphaWord(w.word)) return w;
       }
     }
-    emit('bet_result', {
-      success: ok, timeout: idx < 0, chosenIndex: idx, correctIndex: q.correctIndex,
-      correctText: q.options[q.correctIndex], effectText: effectText
-    });
-    /* 让玩家看清对错与奖惩后再进战斗；timer 可被 abort/pause/startNewRun 清掉 */
-    clearCombatDelay();
-    combatDelayTimer = setTimeout(function () { combatDelayTimer = null; startCombat(); }, 1000);
+    var pool = chapterWords();
+    for (i = 0; i < maxTries && pool.length; i++) {
+      w = pool[Math.floor(Math.random() * pool.length)];
+      if (w && w.word && isAlphaWord(w.word)) return w;
+    }
+    for (i = 0; i < maxTries && state.allWords.length; i++) {
+      w = state.allWords[Math.floor(Math.random() * state.allWords.length)];
+      if (w && w.word && isAlphaWord(w.word)) return w;
+    }
+    return { word: 'tower', cn: '塔', phonetic: '' };
+  }
+  function drawShortWord() {
+    var maxTries = 50, i, w, pool = shortWords();
+    for (i = 0; i < maxTries && pool.length; i++) {
+      w = pool[Math.floor(Math.random() * pool.length)];
+      if (w && w.word && isAlphaWord(w.word)) return w;
+    }
+    return { word: 'fire', cn: '火', phonetic: '' };
   }
 
   /* ===== 存档 ===== */
-  var RUN_VERSION = 2;
   function saveRun() {
-    try {
-      localStorage.setItem(SK.savedRun, JSON.stringify({
-        version: RUN_VERSION,
-        hp: state.hp, maxHp: state.maxHp, shield: state.shield, gold: state.gold,
-        potions: state.potions, potionHeal: state.potionHeal, relics: state.relics,
-        permanentAtkBonus: state.permanentAtkBonus, wrongWords: state.wrongWords,
-        nemesisWords: state.nemesisWords, chapter: state.chapter, stage: state.stage,
-        debuffCount: state.debuffCount, bookKey: state.bookKey, phase: state.phase
-      }));
-    } catch (e) {}
+    try { localStorage.setItem(TD.SAVE_KEY, JSON.stringify({ version: TD.SAVE_VERSION, state: state })); } catch (e) {}
   }
-  function clearSave() { try { localStorage.removeItem(SK.savedRun); } catch (e) {} }
-  /* 严格校验：存在 + version===2 + 状态非终态 + hp>0 + chapter/stage 合法；否则清理并返回 false */
+  function clearRun() { try { localStorage.removeItem(TD.SAVE_KEY); } catch (e) {} }
   function hasSavedRun() {
-    var raw;
-    try { raw = localStorage.getItem(SK.savedRun); } catch (e) { return false; }
-    if (!raw) return false;
-    var s;
-    try { s = JSON.parse(raw); } catch (e) { clearSave(); return false; }
-    if (!s || s.version !== RUN_VERSION) { clearSave(); return false; }
-    if (s.phase === 'idle' || s.phase === 'victory' || s.phase === 'defeat') { clearSave(); return false; }
-    if (!(s.hp > 0)) { clearSave(); return false; }
-    if (!(s.chapter >= 1 && s.chapter <= 3) || !(s.stage >= 1 && s.stage <= 5)) { clearSave(); return false; }
-    return true;
-  }
-
-  /* ===== 对外接口 ===== */
-  function on(fn) { listeners.push(fn); }
-  function off(fn) { listeners = listeners.filter(function (f) { return f !== fn; }); }
-  function getState() {
-    var snap = TC ? TC.getSnapshot() : null;
-    var out = Object.assign({}, state);
-    if (snap) out.combat = snap;
-    return out;
-  }
-  function startNewRun(bookKey) {
-    /* 彻底重置：血量/遗物/关卡/状态 + 清理旧定时器 */
-    if (TC) TC.stop();
-    clearCombatDelay();
-    clearTimeout(state.betTimer); state.betTimer = null;
-    state.phase = 'bet_select'; state.maxHp = 20; state.hp = 20; state.shield = 0;
-    state.gold = 0; state.potions = 2; state.potionHeal = 4; state.relics = [];
-    state.permanentAtkBonus = 0; state.wrongWords = []; state.nemesisWords = [];
-    state.chapter = 1; state.stage = 1; state.debuffCount = 0; state.buffs = {};
-    state.quizSettled = false; state.monster = null; state.relicOffer = null;
-    state.bookKey = bookKey || 'all';
-    /* 词库为空则严禁进入战斗：先 ensure 加载，再合并 */
-    var W = window.App && window.App.words;
-    if (W) {
-      if (bookKey === 'all') { if (W.ensureBooks) W.ensureBooks(); }
-      else { if (W.ensureBook) W.ensureBook(bookKey); }
-    }
-    loadWords(bookKey);
-    saveRun(); emit('bet_select', {});
-  }
-  function resumeRun() {
     try {
-      var s = JSON.parse(localStorage.getItem(SK.savedRun));
-      if (!s) return false;
-      Object.keys(s).forEach(function (k) { state[k] = s[k]; });
-      loadWords(state.bookKey);
-      if (state.phase === 'bet_select') emit('bet_select', {});
+      var s = JSON.parse(localStorage.getItem(TD.SAVE_KEY));
+      if (!s || s.version !== TD.SAVE_VERSION || !s.state) return false;
+      var st = s.state;
+      if (['idle', 'victory', 'defeat'].indexOf(st.phase) >= 0) return false;
+      if (!(st.player && st.player.hp > 0)) return false;
+      if (!(st.chapter >= 1 && st.chapter <= 3 && st.stage >= 1 && st.stage <= 5)) return false;
       return true;
     } catch (e) { return false; }
   }
-  function inputLetter(ch) { if (TC) TC.inputLetter(ch); }
-  function triggerFlashback() { if (TC) TC.triggerFlashback(); }
-  function usePotion() {
-    if (state.potions > 0 && state.hp < state.maxHp) {
-      state.potions--; state.hp = Math.min(state.maxHp, state.hp + state.potionHeal);
-      emit('potion_used', {});
+
+  /* ===== 状态构造 ===== */
+  function baseState(bookKey) {
+    return {
+      version: TD.SAVE_VERSION, phase: 'idle', bookKey: bookKey || 'all',
+      chapter: 1, stage: 1,
+      player: { hp: TD.START_HP, maxHp: TD.START_HP, shield: 0, atkBonus: 0, soul: 0, potions: TD.POTION_MAX, potionHeal: TD.POTION_HEAL },
+      gold: TD.START_GOLD, relics: [], wrongWords: [], nemesisWords: [],
+      bounty: 'none', monster: null, question: null, quizSettled: false,
+      relicOffer: null, supplyOffer: null, shop: null, branchChoice: null,
+      pendingSoul: 0, lastResult: null
+    };
+  }
+  function getState() { return state; }
+
+  /* ===== 怪物初始化与意图 ===== */
+  function initMonster(defId) {
+    var ch = CHAPTERS[state.chapter - 1];
+    var def = ch.monsters[defId];
+    var hp = def.hp, atk = def.atk;
+    if (state.bounty === 'greed') hp = Math.round(hp * BOUNTIES.greed.hpMult);
+    if (state.bounty === 'death') atk += BOUNTIES.death.atkAdd;
+    state.monster = {
+      id: def.id, name: def.name, img: def.img, hp: hp, maxHp: hp, atk: atk,
+      shield: 0, traits: def.traits.slice(), intents: def.intents.slice(),
+      intentIdx: 0, stun: 0, burn: 0, phase2: false, gold: def.gold
+    };
+    if (hasRelic('sword')) state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + relic('sword').soulStart);
+  }
+  function curIntent() {
+    var m = state.monster;
+    return m.intents[m.intentIdx % m.intents.length];
+  }
+  function intentLabel() {
+    var m = state.monster, it = curIntent();
+    if (it === 'heavy') return '💀 蓄力重击 ' + m.atk + '（可弹反）';
+    if (it === 'shield') return '🛡️ 举盾 +10';
+    if (it === 'gaze') return '👁️ 血眼凝视';
+    return '⚔️ 攻击 ' + m.atk;
+  }
+
+  /* ===== 出题器 ===== */
+  function blankWord(w) {
+    /* 挖空 30%~50%；decay 强制挖空元音；scroll 自动填首尾 */
+    var word = w.word, n = word.length;
+    var hide = Math.max(1, Math.round(n * (0.3 + Math.random() * 0.2)));
+    var idxs = [];
+    for (var i = 0; i < n; i++) idxs.push(i);
+    shuffle(idxs);
+    var mask = new Array(n);
+    for (i = 0; i < n; i++) mask[i] = false;
+    var k = 0;
+    for (i = 0; i < idxs.length && k < hide; i++, k++) mask[idxs[i]] = true;
+    if (hasTrait('decay')) for (i = 0; i < n; i++) if ('aeiou'.indexOf(word[i]) >= 0) mask[i] = true;
+    if (hasRelic('scroll') && n > 2) { mask[0] = false; mask[n - 1] = false; }
+    var disp = '';
+    for (i = 0; i < n; i++) disp += mask[i] ? '_' : word[i];
+    return { display: disp, mask: mask };
+  }
+  function hasTrait(t) { return state.monster && state.monster.traits.indexOf(t) >= 0; }
+
+  function makeSpelling(w, skill) {
+    var b = blankWord(w);
+    var letters = b.display.split('');
+    if (hasTrait('scramble')) letters = shuffle(letters.slice());
+    state.question = {
+      kind: 'spelling', skill: skill, word: w.word, cn: w.cn, phonetic: w.phonetic,
+      display: b.display, mask: b.mask, typed: '', strikes: 0,
+      maxStrikes: TD.MAX_STRIKES + (hasRelic('scroll') ? relic('scroll').strikesAdd : 0),
+      hideEnglish: hasTrait('fog'), scrambled: hasTrait('scramble')
+    };
+  }
+  function makeQuiz(w) {
+    var correct = w.cn || '？';
+    var distract = [], maxTries = 50, i;
+    for (i = 0; i < maxTries && distract.length < 3; i++) {
+      var c = state.allWords[Math.floor(Math.random() * state.allWords.length)];
+      var cm = c && c.cn;
+      if (cm && cm !== correct && distract.indexOf(cm) === -1) distract.push(cm);
+    }
+    while (distract.length < 3) distract.push('✕' + distract.length);
+    var opts = shuffle([correct].concat(distract));
+    var time = 6000;
+    if (hasTrait('haste')) time = 4000;
+    if (hasRelic('lens')) time += relic('lens').timeAdd * 1000;
+    var exclude = -1;
+    if (hasRelic('lens')) {
+      for (i = 0; i < opts.length; i++) if (i !== opts.indexOf(correct)) { exclude = i; break; }
+    }
+    state.question = {
+      kind: 'quiz', skill: 'guard', word: w.word, cn: w.cn, phonetic: w.phonetic,
+      options: opts, correctIndex: opts.indexOf(correct), timeMs: time,
+      hideEnglish: hasTrait('fog'), exclude: exclude
+    };
+    clearQuizTimer();
+    quizLocked = false;
+    quizTimer = setTimeout(function () { submitQuizOption(-1); }, time);
+  }
+
+  /* ===== 战斗流程 ===== */
+  function startCombat() {
+    state.phase = 'combat';
+    state.quizSettled = false;
+    state.player.shield = 0;
+    var node = CHAPTERS[state.chapter - 1].nodes[state.stage - 1];
+    var defId = node.monster || node.elite;
+    initMonster(defId);
+    emit('phase_change', { phase: 'combat' });
+    emit('turn_start', { intent: intentLabel() });
+    saveRun();
+  }
+  function chooseBounty(bountyId) {
+    if (state.phase !== 'bounty_select') return;
+    state.bounty = bountyId;
+    startCombat();
+  }
+  function enterBounty() {
+    state.phase = 'bounty_select';
+    emit('phase_change', { phase: 'bounty_select' });
+  }
+
+  function selectAction(actionId) {
+    if (state.phase !== 'combat' || quizLocked) return;
+    if (actionId === 'soul_burst') {
+      if (state.player.soul < SK.soul_burst.soulCost) return;
+      state.player.soul -= SK.soul_burst.soulCost;
+      state.question = { kind: 'combo', skill: 'soul_burst', idx: 0, hits: 0, word: null };
+      nextComboWord();
+      return;
+    }
+    var w = drawWord(hasTrait('nemesis'));
+    if (actionId === 'guard') { makeQuiz(w); emit('question_ready', { kind: 'quiz' }); return; }
+    makeSpelling(w, actionId);
+    emit('question_ready', { kind: 'spelling', skill: actionId });
+  }
+
+  function nextComboWord() {
+    var q = state.question;
+    var w = drawShortWord();
+    var b = blankWord(w);
+    q.word = w.word; q.cn = w.cn; q.display = b.display; q.mask = b.mask; q.typed = ''; q.strikes = 0;
+    q.maxStrikes = TD.MAX_STRIKES;
+    emit('question_ready', { kind: 'combo', idx: q.idx });
+  }
+
+  function inputLetter(ch) {
+    var q = state.question;
+    if (!q || q.kind !== 'spelling' && q.kind !== 'combo' || quizLocked) return;
+    ch = String(ch || '').toLowerCase();
+    if (!/^[a-z]$/.test(ch)) return;
+    /* 找到下一个待填位 */
+    var pos = -1;
+    for (var i = 0; i < q.mask.length; i++) if (q.mask[i] && !q.typed[i]) { pos = i; break; }
+    if (pos < 0) return;
+    if (ch === q.word[pos]) {
+      q.typed[pos] = ch;
+      emit('letter_hit', { pos: pos, ch: ch });
+      if (q.kind === 'combo') {
+        if (comboDone()) comboHit();
+        return;
+      }
+      if (spellingDone()) finishSpelling(true);
+    } else {
+      q.strikes++;
+      emit('letter_miss', { strikes: q.strikes });
+      if (hasTrait('gaze')) hurtPlayer(1, 'gaze');
+      if (q.strikes >= q.maxStrikes) failQuestion();
     }
   }
-  function getRunePadLetters() { return TC ? TC.getRunePadLetters() : []; }
-  function pause() { clearCombatDelay(); if (TC) TC.pause(); }
-  function resume() { if (TC) TC.resume(); }
-  function abortRun() { clearCombatDelay(); if (TC) TC.stop(); state.phase = 'idle'; clearSave(); emit('abort', {}); }
+  function spellingDone() {
+    var q = state.question;
+    for (var i = 0; i < q.mask.length; i++) if (q.mask[i] && !q.typed[i]) return false;
+    return true;
+  }
+  function comboDone() { return state.question.idx >= 2; }
+
+  function finishSpelling(perfect) {
+    var q = state.question;
+    quizLocked = true;
+    var skill = q.skill;
+    if (skill === 'strike') {
+      var dmg = perfect ? SK.strike.critDmg : Math.floor(SK.strike.baseDmg * 0.75);
+      if (perfect) state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + SK.strike.soulGain);
+      dealToMonster(dmg, 'strike', perfect);
+      if (perfect && hasRelic('quill')) dealToMonster(relic('quill').dmg, 'quill', false);
+    } else if (skill === 'heavy') {
+      var d = SK.heavy.baseDmg;
+      if (state.monster.stun > 0) d = Math.round(d * SK.heavy.stunMult);
+      state.player.soul = Math.min(TD.MAX_SOUL, state.player.soul + SK.heavy.soulGain);
+      state.gold += SK.heavy.goldBonus;
+      dealToMonster(d, 'heavy', perfect, true);
+      if (hasRelic('ink')) state.monster.burn = relic('ink').burnTurns;
+      if (perfect && hasRelic('quill')) dealToMonster(relic('quill').dmg, 'quill', false);
+    }
+    endPlayerAction();
+  }
+
+  function comboHit() {
+    var q = state.question;
+    q.hits++;
+    var d = SK.soul_burst.hitDmg + (hasRelic('sword') ? relic('sword').dmgAdd : 0);
+    emit('soul_burst_hit', { idx: q.idx, dmg: d });
+    dealToMonster(d, 'soul_burst', false);
+    if (state.monster.hp <= 0) { endPlayerAction(); return; }
+    if (q.idx >= 2) {
+      if (q.hits >= 3) dealToMonster(SK.soul_burst.finishDmg, 'soul_burst_finish', false);
+      endPlayerAction();
+      return;
+    }
+    q.idx++;
+    nextComboWord();
+  }
+
+  function submitQuizOption(idx) {
+    var q = state.question;
+    if (!q || q.kind !== 'quiz' || quizLocked) return;
+    quizLocked = true;
+    clearQuizTimer();
+    var ok = idx === q.correctIndex;
+    if (ok) {
+      state.player.shield += SK.guard.shield;
+      emit('player_attack', { skill: 'guard', shield: SK.guard.shield });
+      var it = curIntent();
+      if (it === 'heavy') {
+        /* 极限弹反 */
+        var dmg = SK.guard.parryDmg;
+        var stun = hasRelic('hourglass') ? relic('hourglass').stunTurns : SK.guard.parryStun;
+        state.monster.stun = stun;
+        state.monster.intentIdx++; /* 打断大招 */
+        emit('parry_success', { dmg: dmg, stun: stun });
+        dealToMonster(dmg, 'parry', false);
+        if (hasRelic('ring')) healPlayer(relic('ring').heal);
+        if (hasRelic('bracer')) dealToMonster(relic('bracer').dmg, 'thunder', false);
+      }
+    } else {
+      failQuestion();
+      return;
+    }
+    endPlayerAction();
+  }
+
+  function skipQuestion() {
+    var q = state.question;
+    if (!q || quizLocked) return;
+    if (q.kind === 'quiz') { quizLocked = true; clearQuizTimer(); }
+    failQuestion();
+  }
+
+  function failQuestion() {
+    var q = state.question;
+    quizLocked = true;
+    clearQuizTimer();
+    var w = { word: q.word, meaning: q.cn };
+    if (state.wrongWords.indexOf(q.word) === -1) state.wrongWords.push(q.word);
+    if (hasTrait('nemesis') && state.nemesisWords.indexOf(q.word) === -1) state.nemesisWords.push(q.word);
+    /* 命运魔骰 40% 免罚 */
+    if (hasRelic('dice') && Math.random() < relic('dice').chance) {
+      dealToMonster(relic('dice').dmg, 'dice', false);
+      emit('question_failed', { word: w.word, meaning: w.meaning, exempt: true });
+    } else {
+      emit('question_failed', { word: w.word, meaning: w.meaning, exempt: false });
+      if (q.skill === 'heavy') hurtPlayer(SK.heavy.failDmg, 'counter');
+      if (state.bounty === 'death') hurtPlayer(BOUNTIES.death.failHp, 'bounty');
+    }
+    clearFailTimer();
+    failTimer = setTimeout(function () { failTimer = null; endPlayerAction(); }, 1400);
+  }
+  function clearQuizTimer() { if (quizTimer) { clearTimeout(quizTimer); quizTimer = null; } }
+  function clearFailTimer() { if (failTimer) { clearTimeout(failTimer); failTimer = null; } }
+
+  function dealToMonster(dmg, src, perfect, pierce) {
+    var m = state.monster;
+    var total = dmg + state.player.atkBonus;
+    if (!pierce && m.shield > 0) {
+      var ab = Math.min(m.shield, total);
+      m.shield -= ab; total -= ab;
+    }
+    m.hp -= total;
+    emit('player_attack', { skill: src, dmg: total, perfect: !!perfect });
+    /* 处决：≤20% 血且完美 */
+    if (m.hp > 0 && perfect && m.hp <= m.maxHp * TD.EXECUTE_THRESHOLD) {
+      m.hp = 0;
+      var g = 10 + (hasRelic('crown') ? relic('crown').goldBonus : 0);
+      state.gold += g;
+      emit('execute_kill', { gold: g });
+    }
+    if (m.hp <= 0) { monsterDefeated(); return; }
+    if (hasTrait('phase2') && !m.phase2 && m.hp <= m.maxHp * 0.5) {
+      m.phase2 = true; m.shield += 10; m.intents = ['heavy', 'heavy', 'atk']; m.intentIdx = 0;
+      emit('monster_shield', { shield: 10, phase2: true });
+    }
+  }
+  function hurtPlayer(dmg, src) {
+    var p = state.player;
+    if (p.shield > 0) {
+      var ab = Math.min(p.shield, dmg);
+      p.shield -= ab; dmg -= ab;
+      if (hasRelic('badge') && dmg <= 0 && src !== 'gaze') dealToMonster(relic('badge').reflect, 'reflect', false);
+    }
+    if (dmg > 0) {
+      p.hp -= dmg;
+      emit('player_hurt', { dmg: dmg, src: src });
+    }
+    if (p.hp <= 0) { p.hp = 0; playerDefeated(); }
+  }
+  function healPlayer(n) {
+    var p = state.player;
+    p.hp = Math.min(p.maxHp, p.hp + n);
+    emit('potion_used', { heal: n, free: true });
+  }
+
+  function endPlayerAction() {
+    quizLocked = false;
+    state.question = null;
+    if (state.monster.hp <= 0) return; /* 已在 dealToMonster 结算 */
+    if (state.player.hp <= 0) return;
+    monsterTurn();
+  }
+
+  function monsterTurn() {
+    var m = state.monster;
+    /* 灼烧结算 */
+    if (m.burn > 0) {
+      m.burn--; m.hp -= relic('ink').burnDmg;
+      emit('burn_tick', { dmg: relic('ink').burnDmg });
+      if (m.hp <= 0) { monsterDefeated(); return; }
+    }
+    if (m.stun > 0) {
+      m.stun--;
+      emit('monster_attack', { stunned: true });
+    } else {
+      var it = curIntent();
+      if (it === 'shield') {
+        m.shield += 10;
+        emit('monster_shield', { shield: 10 });
+      } else if (it === 'gaze') {
+        hurtPlayer(m.atk, 'gaze');
+        emit('monster_attack', { dmg: m.atk, intent: 'gaze' });
+      } else {
+        hurtPlayer(m.atk, it);
+        emit('monster_attack', { dmg: m.atk, intent: it });
+      }
+      m.intentIdx++;
+    }
+    /* 护盾保留（荆棘铁徽 50%） */
+    if (!hasRelic('badge')) state.player.shield = 0;
+    else state.player.shield = Math.floor(state.player.shield * relic('badge').shieldPct);
+    if (state.player.hp <= 0) return;
+    emit('turn_start', { intent: intentLabel() });
+    saveRun();
+  }
+
+  /* ===== 击杀与奖励 ===== */
+  function monsterDefeated() {
+    var m = state.monster;
+    emit('monster_defeated', { id: m.id });
+    if (hasRelic('watch')) healPlayer(relic('watch').heal);
+    var g = m.gold[0] + Math.floor(Math.random() * (m.gold[1] - m.gold[0] + 1));
+    if (state.bounty !== 'none') g = Math.round(g * BOUNTIES[state.bounty].goldMult);
+    if (state.bounty === 'death' && BOUNTIES.death.potionDrop) {
+      if (state.player.potions < TD.POTION_MAX) state.player.potions += BOUNTIES.death.potionDrop;
+      else g += 20;
+    }
+    if (hasRelic('eye') && state.bounty !== 'none') state.player.atkBonus += relic('eye').dmgAdd;
+    state.gold += g;
+    state.lastRewardGold = g;
+    var node = CHAPTERS[state.chapter - 1].nodes[state.stage - 1];
+    if (node.type === 'branch' && m.id === node.elite) {
+      offerRelics(function () { state.gold += 50 + Math.floor(Math.random() * 16); });
+      return;
+    }
+    if (node.type === 'boss') {
+      offerRelics(function () {
+        healPlayer(Math.round(state.player.maxHp * 0.5));
+        state.player.potions = TD.POTION_MAX + (hasRelic('watch') ? 1 : 0);
+        nextStage();
+      });
+      return;
+    }
+    if (node.type === 'normal') { nextStage(); return; }
+    if (node.type === 'fog') { state.supplyOffer = shuffle(TD.SUPPLY_REWARDS.slice()); state.phase = 'supply_reward'; emit('phase_change', { phase: 'supply_reward' }); saveRun(); return; }
+    nextStage();
+  }
+  function offerRelics(after) {
+    var owned = state.relics;
+    var pool = TD.RELICS.filter(function (r) { return owned.indexOf(r.id) === -1; });
+    state.relicOffer = shuffle(pool).slice(0, 3);
+    state.relicAfter = after;
+    state.phase = 'chest_reward';
+    emit('phase_change', { phase: 'chest_reward' });
+    saveRun();
+  }
+  function chooseRelic(id) {
+    if (state.phase !== 'chest_reward') return;
+    if (state.relicOffer && state.relicOffer.some(function (r) { return r.id === id; })) state.relics.push(id);
+    state.relicOffer = null;
+    var fn = state.relicAfter; state.relicAfter = null;
+    if (fn) fn();
+    emit('shop_updated', { relics: state.relics });
+  }
+  function skipReward() {
+    if (state.phase === 'chest_reward') {
+      state.relicOffer = null;
+      var fn = state.relicAfter; state.relicAfter = null;
+      if (fn) fn();
+    } else if (state.phase === 'supply_reward') {
+      state.supplyOffer = null; nextStage();
+    }
+  }
+  function chooseSupply(id) {
+    if (state.phase !== 'supply_reward') return;
+    var s = null;
+    for (var i = 0; i < TD.SUPPLY_REWARDS.length; i++) if (TD.SUPPLY_REWARDS[i].id === id) s = TD.SUPPLY_REWARDS[i];
+    if (!s) return;
+    if (s.gold) state.gold += s.gold;
+    if (s.hp) healPlayer(s.hp);
+    if (s.atk) state.player.atkBonus += s.atk;
+    state.supplyOffer = null;
+    nextStage();
+  }
+
+  function nextStage() {
+    if (state.stage >= 5) {
+      /* Boss 已结算（ch3 在 offerRelics 回调里走这里） */
+      if (state.chapter >= 3) { state.phase = 'victory'; clearRun(); emit('phase_change', { phase: 'victory' }); return; }
+      state.chapter++; state.stage = 1;
+    } else state.stage++;
+    state.player.potions = Math.min(TD.POTION_MAX + (hasRelic('watch') ? 1 : 0), state.player.potions + TD.POTION_MAX);
+    var node = CHAPTERS[state.chapter - 1].nodes[state.stage - 1];
+    if (node.type === 'shop') { state.phase = 'shop'; buildShop(); emit('phase_change', { phase: 'shop' }); saveRun(); return; }
+    if (node.type === 'branch') { state.phase = 'branch'; emit('phase_change', { phase: 'branch' }); saveRun(); return; }
+    enterBounty();
+    saveRun();
+  }
+
+  /* ===== 分叉与营地 ===== */
+  function chooseBranch(which) {
+    if (state.phase !== 'branch') return;
+    if (which === 'elite') { enterBounty(); return; }
+    state.phase = 'camp';
+    emit('phase_change', { phase: 'camp' });
+    saveRun();
+  }
+  function chooseCampAction(id) {
+    if (state.phase !== 'camp') return;
+    var a = TD.CAMP_ACTIONS[id];
+    if (!a) return;
+    if (id === 'heal') healPlayer(Math.round(state.player.maxHp * a.pct));
+    if (id === 'upgrade_potion') { state.player.potionHeal += a.healAdd; state.player.potions += a.potionAdd; }
+    if (id === 'purify') {
+      state.wrongWords = state.wrongWords.slice(2);
+      state.nemesisWords = state.nemesisWords.slice(2);
+      state.pendingSoul = a.soulGain;
+    }
+    state.stage++;
+    enterBounty();
+    saveRun();
+  }
+
+  /* ===== 黑市 ===== */
+  function buildShop() {
+    var owned = state.relics;
+    var pool = TD.RELICS.filter(function (r) { return owned.indexOf(r.id) === -1; });
+    var items = shuffle(pool).slice(0, 3).map(function (r, i) {
+      return { id: 'relic_' + r.id, relicId: r.id, name: r.name, desc: r.desc, price: TD.SHOP_CONFIG.relicPrices[i] };
+    });
+    items.push({ id: 'potion', name: '暗黑圣水', desc: '+1 瓶', price: TD.SHOP_CONFIG.potionPrice });
+    items.push({ id: 'forge_atk', name: '灵魂锻造·攻', desc: '永久伤害 +2', price: TD.SHOP_CONFIG.forgePrice });
+    items.push({ id: 'forge_hp', name: '灵魂锻造·血', desc: '上限 +5 并回 5 血', price: TD.SHOP_CONFIG.forgePrice });
+    items.push({ id: 'redeem', name: '错词赎罪', desc: '移除 2 错词', price: TD.SHOP_CONFIG.redeemPrice });
+    state.shop = { items: items };
+    emit('shop_updated', { items: items });
+  }
+  function shopPrice(base) {
+    return hasRelic('crown') ? Math.round(base * relic('crown').discount) : base;
+  }
+  function buyShopItem(itemId) {
+    if (state.phase !== 'shop' || !state.shop) return false;
+    var it = null;
+    for (var i = 0; i < state.shop.items.length; i++) if (state.shop.items[i].id === itemId) it = state.shop.items[i];
+    if (!it) return false;
+    var price = shopPrice(it.price);
+    if (state.gold < price) return false;
+    state.gold -= price;
+    if (it.relicId) { state.relics.push(it.relicId); state.shop.items.splice(state.shop.items.indexOf(it), 1); }
+    else if (itemId === 'potion') state.player.potions += 1;
+    else if (itemId === 'forge_atk') state.player.atkBonus += 2;
+    else if (itemId === 'forge_hp') { state.player.maxHp += 5; healPlayer(5); }
+    else if (itemId === 'redeem') { state.wrongWords = state.wrongWords.slice(2); state.nemesisWords = state.nemesisWords.slice(2); }
+    emit('shop_updated', { items: state.shop.items, bought: itemId });
+    saveRun();
+    return true;
+  }
+  function refreshShop() {
+    if (state.phase !== 'shop') return false;
+    if (state.gold < shopPrice(TD.SHOP_CONFIG.refreshPrice)) return false;
+    state.gold -= shopPrice(TD.SHOP_CONFIG.refreshPrice);
+    buildShop();
+    saveRun();
+    return true;
+  }
+  function leaveShop() {
+    if (state.phase !== 'shop') return;
+    state.stage++;
+    enterBounty();
+    saveRun();
+  }
+
+  /* ===== 免费喝药 ===== */
+  function usePotion() {
+    if (state.phase !== 'combat') return false;
+    if (state.player.potions <= 0) return false;
+    state.player.potions--;
+    healPlayer(state.player.potionHeal);
+    saveRun();
+    return true;
+  }
+
+  /* ===== 符文盘 ===== */
+  function getRunePadLetters() {
+    var q = state.question;
+    if (!q || !q.word) return [];
+    var letters = [q.word[0]];
+    var alpha = 'abcdefghijklmnopqrstuvwxyz';
+    var maxTries = 50, i, c;
+    while (letters.length < 4 && maxTries-- > 0) {
+      c = alpha[Math.floor(Math.random() * 26)];
+      if (letters.indexOf(c) === -1) letters.push(c);
+    }
+    return shuffle(letters);
+  }
+
+  /* =====  Run 生命周期 ===== */
+  function startNewRun(bookKey) {
+    state = baseState(bookKey);
+    loadWords(state.bookKey);
+    if (state.pendingSoul) state.player.soul = state.pendingSoul;
+    enterBounty();
+    saveRun();
+  }
+  function resumeRun() {
+    if (!hasSavedRun()) return false;
+    try {
+      var s = JSON.parse(localStorage.getItem(TD.SAVE_KEY));
+      state = s.state;
+      loadWords(state.bookKey);
+      emit('phase_change', { phase: state.phase });
+      return true;
+    } catch (e) { return false; }
+  }
+  function abortRun() {
+    clearRun();
+    state = baseState();
+    emit('phase_change', { phase: 'idle' });
+  }
+  function playerDefeated() {
+    state.phase = 'defeat';
+    clearRun();
+    emit('player_defeated', {});
+    emit('phase_change', { phase: 'defeat' });
+  }
 
   window.TowerEngine = {
-    on: on, off: off, getState: getState,
-    startNewRun: startNewRun, resumeRun: resumeRun, hasSavedRun: hasSavedRun,
-    chooseBetTier: chooseBetTier, submitBetAnswer: submitBetAnswer,
-    inputLetter: inputLetter, triggerFlashback: triggerFlashback, usePotion: usePotion,
+    on: function (fn) { listeners.push(fn); },
+    off: function (fn) { var i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); },
+    startNewRun: startNewRun,
+    resumeRun: resumeRun,
+    hasSavedRun: hasSavedRun,
+    getState: getState,
+    abortRun: abortRun,
+    chooseBounty: chooseBounty,
+    selectAction: selectAction,
+    inputLetter: inputLetter,
+    submitQuizOption: submitQuizOption,
+    skipQuestion: skipQuestion,
     getRunePadLetters: getRunePadLetters,
-    chooseRelic: chooseRelic, skipRelic: skipRelic, chooseBranch: chooseBranch,
+    usePotion: usePotion,
+    chooseSupply: chooseSupply,
+    chooseRelic: chooseRelic,
+    skipReward: skipReward,
+    chooseBranch: chooseBranch,
     chooseCampAction: chooseCampAction,
-    pause: pause, resume: resume, abortRun: abortRun
+    buyShopItem: buyShopItem,
+    refreshShop: refreshShop,
+    leaveShop: leaveShop
   };
 })();
