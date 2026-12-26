@@ -20,6 +20,8 @@
   var burnLeftMs = 0;      // 灼烧剩余
   var burnAccMs = 0;       // 灼烧 tick 累积
   var currentWord = '';    // 当前闪记词
+  var currentCn = '';      // 当前词中文释义
+  var currentPhonetic = ''; // 当前词音标
   var typedIndex = 0;      // 已敲对位置
   var wordStartTs = 0;     // 完词计时起点
   var wordVisible = false;
@@ -31,43 +33,54 @@
   function buff(k) { return ctx && ctx.buffs && ctx.buffs[k] ? ctx.buffs[k] : 0; }
   function emit(ev, data) { if (ctx && ctx.onEmit) ctx.onEmit(ev, data || {}); }
 
-  /* ===== 取词：优先 wordProvider，否则按词长范围随机 ===== */
+  /* ===== 取词：优先 wordProvider，否则按词长范围随机 =====
+     wordProvider.next() 可返回字符串或 {word, cn, phonetic}；统一归一化为对象。 */
+  function normWord(w) {
+    if (w && typeof w === 'object') {
+      return { word: String(w.word || '').toLowerCase(), cn: String(w.cn || ''), phonetic: String(w.phonetic || '') };
+    }
+    return { word: String(w || '').toLowerCase(), cn: '', phonetic: '' };
+  }
   function pickWord() {
-    var w = '';
+    var w = null;
     if (ctx && ctx.wordProvider && ctx.wordProvider.next) w = ctx.wordProvider.next();
-    if (!w) w = 'tower';
-    return String(w).toLowerCase();
+    if (!w || !String((w && w.word) || w)) w = 'tower';
+    return normWord(w);
   }
   function pickShortWord() {
-    var w = '';
+    var w = null;
     if (ctx && ctx.wordProvider && ctx.wordProvider.short) w = ctx.wordProvider.short();
-    if (!w) w = 'cat';
-    return String(w).toLowerCase();
+    if (!w || !String((w && w.word) || w)) w = 'cat';
+    return normWord(w);
   }
 
   /* ===== 闪记词装载：scroll 自动填首尾 ===== */
   function loadWord(w) {
-    currentWord = w;
+    var nw = normWord(w);
+    currentWord = nw.word;
+    currentCn = nw.cn;
+    currentPhonetic = nw.phonetic;
     typedIndex = 0;
     wordStartTs = performance.now();
     var flashMs = (ctx && ctx.monster && ctx.monster.flashMs) || 2400;
     if (has('watch')) flashMs += 400;
     flashLeftMs = flashMs;
     wordVisible = true;
-    emit('word_show', { word: w });
+    emit('word_show', { word: nw.word, cn: nw.cn, phonetic: nw.phonetic });
   }
 
   /* ===== 伤害结算 ===== */
   function dmgMult() {
-    var m = 1 + buff('damagePct');
+    var m = 1 + (Number(buff('damagePct')) || 0);
     if (has('badge')) m *= 1.5;
     if (has('eye')) m += 0.2;
     return m;
   }
   function hurtMonster(dmg) {
     if (!ctx || !ctx.monster) return;
-    ctx.monster.hp -= dmg;
-    emit('monster_hurt', { dmg: dmg, hp: ctx.monster.hp });
+    var d = Number(dmg); if (!isFinite(d) || d <= 0) d = 1;
+    ctx.monster.hp -= d;
+    emit('monster_hurt', { dmg: d, hp: ctx.monster.hp });
     if (ctx.monster.hp <= 0) {
       stop();
       if (cbs && cbs.onMonsterDead) cbs.onMonsterDead();
@@ -92,7 +105,7 @@
 
   /* ===== 完词结算 ===== */
   function finishWord() {
-    var base = currentWord.length;
+    var base = Number(currentWord.length) || 4;
     var mult = dmgMult();
     if (stunned) {
       hurtMonster(2);
@@ -163,10 +176,12 @@
     var seen = {}; var out = [];
     for (var i = 0; i < need.length; i++) { if (!seen[need[i]]) { seen[need[i]] = 1; out.push(need[i]); } }
     var alpha = 'abcdefghijklmnopqrstuvwxyz';
-    var decoy = 2 + Math.floor(Math.random() * 2);
-    while (out.length < out.length + decoy) {
+    var minTotal = 8, maxTotal = 10;
+    var target = Math.min(maxTotal, Math.max(minTotal, out.length + 2 + Math.floor(Math.random() * 2)));
+    var added = 0, maxTries = 50;
+    while (out.length < target && maxTries-- > 0) {
       var c = alpha[Math.floor(Math.random() * 26)];
-      if (!seen[c]) { seen[c] = 1; out.push(c); }
+      if (!seen[c]) { seen[c] = 1; out.push(c); added++; }
     }
     for (var j = out.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var t = out[j]; out[j] = out[k]; out[k] = t; }
     return out;
@@ -178,6 +193,7 @@
     return {
       monster: ctx.monster || null,
       currentWord: currentWord,
+      currentCn: currentCn,
       atkProgress: atkProgress,
       inParryWindow: atkProgress >= (1 - BAL.parryWindowMs / ((ctx.monster && ctx.monster.atkIntervalMs) || 7000)),
       stunned: stunned,

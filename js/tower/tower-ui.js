@@ -26,10 +26,28 @@
   }
   function monsterImg(st) {
     var m = st.monster; if (!m) return '';
+    if (m.img) return m.img;
     var ch = D().CHAPTERS[st.chapter - 1] || D().CHAPTERS[0];
     if (m.type === 'normal') return ch.normal[0].img;
     return ch[m.type] ? ch[m.type].img : ch.normal[0].img;
   }
+  /* 轻量 HUD 刷新：只改 width/textContent，绝不重绘 innerHTML */
+  function updatePlayerHud(st) {
+    if (!app || !app.isConnected || !st) return;
+    var fill = app.querySelector('.tower-hp-fill');
+    if (fill) fill.style.width = Math.max(0, Math.min(100, st.hp / st.maxHp * 100)) + '%';
+    var bar = app.querySelector('.tower-hp-bar');
+    if (bar) {
+      var txt = bar.querySelector('.tower-hp-text');
+      if (!txt) { txt = h('span', 'tower-hp-text'); bar.appendChild(txt); }
+      txt.textContent = st.hp + '/' + st.maxHp + (st.shield > 0 ? ' +' + st.shield + '🛡' : '');
+    }
+    var potBadge = app.querySelector('.tower-potion-btn .tower-badge');
+    if (potBadge) potBadge.textContent = 'x' + st.potions;
+    var coinSpan = app.querySelector('.tower-coin span:last-child');
+    if (coinSpan) coinSpan.textContent = st.gold;
+  }
+
   function parryRatio(st) {
     var m = st.combat && st.combat.monster; if (!m) return 0;
     var w = D().BALANCE.parryWindowMs * (st.relics.indexOf('lens') >= 0 ? 1.4 : 1);
@@ -85,6 +103,7 @@
     var box = h('div', 'tower-lobby');
     box.appendChild(h('div', 'tower-lobby-title', '词塔试炼'));
     var sel = h('select', 'tower-book-select');
+    var allOpt = h('option', null, '全部词库（总词库）'); allOpt.value = 'all'; sel.appendChild(allOpt);
     var books = (window.App && App.words.getBooks) ? App.words.getBooks() : [];
     books.forEach(function (b) { var o = h('option', null, b.name); o.value = b.id; sel.appendChild(o); });
     box.appendChild(sel);
@@ -120,8 +139,8 @@
     hud(a, st);
     var p = h('div', 'tower-quiz-panel');
     var t = h('div', 'tower-quiz-timer'); var tf = h('div', 'tower-quiz-timer-fill'); t.appendChild(tf); p.appendChild(t);
-    p.appendChild(h('div', 'tower-quiz-target', st.betQuestion.correct));
-    var rep = h('button', 'tower-quiz-replay', '🔊'); rep.onclick = function () { A().speakWord(st.betQuestion.correct); }; p.appendChild(rep);
+    p.appendChild(h('div', 'tower-quiz-target', st.betQuestion.word));
+    var rep = h('button', 'tower-quiz-replay', '🔊'); rep.onclick = function () { A().speakWord(st.betQuestion.word); }; p.appendChild(rep);
     var opts = h('div', 'tower-quiz-opts');
     st.betQuestion.options.forEach(function (o, i) {
       var b = h('button', 'tower-quiz-opt');
@@ -131,7 +150,7 @@
     p.appendChild(opts); a.appendChild(p);
     var limit = D().BET_TIERS[st.betTier].timeLimitMs, start = Date.now();
     S.quizIv = setInterval(function () { tf.style.width = Math.max(0, 100 - (Date.now() - start) / limit * 100) + '%'; }, 50);
-    A().speakWord(st.betQuestion.correct);
+    A().speakWord(st.betQuestion.word);
   }
 
   function combat(a, st) {
@@ -157,7 +176,8 @@
     var iz = h('div', 'tower-input-zone');
     var wb = h('div', 'tower-word-box');
     wb.appendChild(h('div', 'tower-word-en', st.combat ? st.combat.currentWord || '' : ''));
-    wb.appendChild(h('div', 'tower-word-phonetic', '')); wb.appendChild(h('div', 'tower-word-cn', ''));
+    wb.appendChild(h('div', 'tower-word-phonetic', ''));
+    wb.appendChild(h('div', 'tower-word-cn', (st.combat && st.combat.currentCn) || ''));
     iz.appendChild(wb);
     var slots = h('div', 'tower-slots');
     ((st.combat && st.combat.currentWord) || '').split('').forEach(function (c, i) {
@@ -189,6 +209,7 @@
       if (cs.inParryWindow) img.classList.add('is-parry-window'); else img.classList.remove('is-parry-window');
       if (cs.stunned) { stunB.style.display = ''; stf.style.width = (cs.stunLeftMs / D().BALANCE.stunDurationMs * 100) + '%'; }
       else stunB.style.display = 'none';
+      updatePlayerHud(E().getState());
       S.raf = requestAnimationFrame(tick);
     }
     S.raf = requestAnimationFrame(tick);
@@ -233,9 +254,9 @@
     p.appendChild(h('div', 'tower-result-title ' + (win ? 'is-win' : 'is-lose'), win ? '通关！' : '战败'));
     var stats = '进度：' + st.chapter + '-' + st.stage + '<br>金币：' + st.gold;
     if (st.wrongWords && st.wrongWords.length) stats += '<br>错词：' + st.wrongWords.slice(0, 10).join('、');
-    p.appendChild(h('div', 'tower-result-stats', stats));
+    var statsEl = h('div', 'tower-result-stats'); statsEl.innerHTML = stats; p.appendChild(statsEl);
     var btns = h('div', 'tower-result-btns');
-    var again = h('button', 'tower-again-btn', '再战'); again.onclick = function () { render(root); }; btns.appendChild(again);
+    var again = h('button', 'tower-again-btn', '再战'); again.onclick = function () { A().unlock(); E().startNewRun(S.bookId || 'all'); }; btns.appendChild(again);
     var lb = h('button', 'tower-lobby-btn', '回大厅'); lb.onclick = function () { closeAll(); E().abortRun(); render(root); }; btns.appendChild(lb);
     p.appendChild(btns); a.appendChild(p);
   }
@@ -266,14 +287,28 @@
   function onEvent(ev) {
     if (!app || !app.isConnected) return;
     var t = ev.type, p = ev.payload || {}, st = ev.state || E().getState();
-    if (t === 'bet_select' || t === 'bet_quiz' || t === 'combat' || t === 'reward' || t === 'branch' || t === 'camp' || t === 'victory' || t === 'defeat' || t === 'abort') {
+    /* 阶段切换事件：立即完整重绘，绝不依赖用户点击才刷新 */
+    if (t === 'bet_select' || t === 'bet_quiz' || t === 'combat' || t === 'combat_start' || t === 'reward' || t === 'branch' || t === 'camp' || t === 'victory' || t === 'defeat' || t === 'abort') {
       clearTimers(); render(root);
       S.lastPhase = st.phase;
-      if (t === 'combat') { A().playBgm(st.monster && st.monster.type === 'boss' ? 'boss' : 'battle'); }
+      if (t === 'combat' || t === 'combat_start') { A().playBgm(st.monster && st.monster.type === 'boss' ? 'boss' : 'battle'); }
       if (t === 'victory') A().play('victory'); if (t === 'defeat') A().play('defeat');
       return;
     }
-    if (t === 'word_show') { A().speakWord(p.word); var wb = app.querySelector('.tower-word-box'); if (wb) { wb.classList.remove('is-hidden'); wb.querySelector('.tower-word-en').textContent = p.word; } var sl = app.querySelector('.tower-slots'); if (sl) { sl.innerHTML = ''; p.word.split('').forEach(function (c, i) { sl.appendChild(h('div', 'tower-slot' + (i === 0 ? ' is-current' : ''), c)); }); } if (app._pad) app._pad(); }
+    /* 非阶段事件：若检测到 phase 变化（如 combat 内部切词），也强制重绘 */
+    if (st.phase !== S.lastPhase) { clearTimers(); render(root); S.lastPhase = st.phase; return; }
+    if (t === 'word_show') {
+      A().speakWord(p.word);
+      var wb = app.querySelector('.tower-word-box');
+      if (wb) {
+        wb.classList.remove('is-hidden');
+        var en = wb.querySelector('.tower-word-en'); if (en) en.textContent = p.word;
+        var cn = wb.querySelector('.tower-word-cn'); if (cn) cn.textContent = p.cn || '';
+        var ph = wb.querySelector('.tower-word-phonetic'); if (ph) ph.textContent = p.phonetic || '';
+      }
+      var sl = app.querySelector('.tower-slots'); if (sl) { sl.innerHTML = ''; p.word.split('').forEach(function (c, i) { sl.appendChild(h('div', 'tower-slot' + (i === 0 ? ' is-current' : ''), c)); }); }
+      if (app._pad) app._pad();
+    }
     else if (t === 'word_hide') { var wb2 = app.querySelector('.tower-word-box'); if (wb2) wb2.classList.add('is-hidden'); }
     else if (t === 'letter_hit') {
       A().play('type', { rate: Math.min(1.5, 1 + (st.combat ? st.combat.letterCombo : 0) * 0.04) });
@@ -282,10 +317,11 @@
       if (st.combat && st.combat.stunned) { floatNum(p.ch.toUpperCase(), 'is-stun'); var im = app.querySelector('.tower-monster-img'); if (im) { im.classList.remove('is-hit'); void im.offsetWidth; im.classList.add('is-hit'); } }
       if (app._pad) app._pad();
     }
-    else if (t === 'letter_miss') { A().play('hurt', { volume: 0.45 }); var sl3 = app.querySelector('.tower-slots'); if (sl3) { var cur = sl3.querySelector('.is-current') || sl3.children[p.idx]; if (cur) { cur.classList.remove('is-error'); void cur.offsetWidth; cur.classList.add('is-error'); } } }
+    else if (t === 'letter_miss') { A().play('hurt', { volume: 0.45 }); var sl3 = app.querySelector('.tower-slots'); if (sl3) { var cur = sl3.querySelector('.is-current') || sl3.children[p.idx]; if (cur) { cur.classList.remove('is-error'); void cur.offsetWidth; cur.classList.add('is-error'); } } updatePlayerHud(st); }
     else if (t === 'parry') {
       A().play('parry'); A().play('stun'); vfx('parry'); vfx('thunder'); flash('tower-flash-parry'); shake(); floatNum('弹反!', 'is-parry');
       var bg = app.querySelector('.tower-stage-bg'); if (bg) bg.classList.add('is-stun-mode');
+      updatePlayerHud(st);
     }
     else if (t === 'stun_end') { var bg2 = app.querySelector('.tower-stage-bg'); if (bg2) bg2.classList.remove('is-stun-mode'); }
     else if (t === 'word_complete' || t === 'quill_slash') { A().play('slash'); vfx('slash'); floatNum('斩!', 'is-normal'); }
@@ -293,11 +329,27 @@
       A().play('hurt'); vfx('claw'); flash('tower-flash-hurt'); shake();
       var im2 = app.querySelector('.tower-monster-img'); if (im2) { im2.classList.remove('is-attack'); void im2.offsetWidth; im2.classList.add('is-attack'); }
       if (t === 'player_hurt') floatNum('-' + (p.shield != null ? p.shield : '?'), 'is-hurt');
+      updatePlayerHud(st);
     }
     else if (t === 'stun_start') { var wb3 = app.querySelector('.tower-word-box'); if (wb3) wb3.classList.add('is-burst'); }
     else if (t === 'stun_end') { var wb4 = app.querySelector('.tower-word-box'); if (wb4) wb4.classList.remove('is-burst'); }
-    else if (t === 'potion_used') A().play('heal');
-    else if (t === 'bet_result') { if (p.success) A().play('coin'); }
+    else if (t === 'potion_used') { A().play('heal'); updatePlayerHud(st); }
+    else if (t === 'bet_result') {
+      if (p.success) A().play('coin');
+      /* 锁定选项 + 对错高亮 + 结果提示条 */
+      var opts = app.querySelectorAll('.tower-quiz-opt');
+      for (var oi = 0; oi < opts.length; oi++) {
+        opts[oi].disabled = true;
+        if (oi === p.correctIndex) opts[oi].classList.add('is-correct');
+        if (oi === p.chosenIndex && !p.success) opts[oi].classList.add('is-wrong');
+      }
+      var panel = app.querySelector('.tower-quiz-panel');
+      if (panel) {
+        var toast = h('div', 'tower-bet-toast ' + (p.success ? 'is-success' : 'is-fail'));
+        toast.textContent = p.success ? ('押注成功：' + p.effectText) : ('押注失败：' + p.effectText + '（正解：' + p.correctText + '）');
+        panel.appendChild(toast);
+      }
+    }
     else if (t === 'flashback') A().play('stun');
   }
 
